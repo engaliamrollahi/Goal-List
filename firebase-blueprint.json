@@ -1,0 +1,83 @@
+{
+  "entities": {
+    "Goal": {
+      "title": "Goal",
+      "description": "A personal goal with category, priority, completion state, progress percentage, target timeframe, and milestones.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID matching the parent user path."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short goal title (1 to 100 characters)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Detailed goal notes or motivation (up to 500 characters)."
+        },
+        "category": {
+          "type": "string",
+          "enum": ["PERSONAL", "CAREER", "HEALTH", "LEARNING", "FINANCE", "CREATIVE"],
+          "description": "Goal category enum name."
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["HIGH", "MEDIUM", "LOW"],
+          "description": "Goal priority enum name."
+        },
+        "completed": {
+          "type": "boolean",
+          "description": "Whether the goal has been completed."
+        },
+        "progress": {
+          "type": "integer",
+          "description": "Completion percentage from 0 to 100."
+        },
+        "targetDateLabel": {
+          "type": "string",
+          "description": "Human-readable target timeframe or date label (up to 40 characters)."
+        },
+        "milestones": {
+          "type": "array",
+          "description": "Ordered list of up to 12 milestone step titles."
+        },
+        "completedMilestones": {
+          "type": "array",
+          "description": "Subset of milestone step titles marked as completed (up to 12)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() at creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation and updates."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "description",
+        "category",
+        "priority",
+        "completed",
+        "progress",
+        "targetDateLabel",
+        "milestones",
+        "completedMilestones",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/Goal" },
+      "description": "User-isolated collection of personal goals owned by userId."
+    }
+  }
+}

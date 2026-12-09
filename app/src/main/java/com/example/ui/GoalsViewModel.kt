@@ -1,0 +1,263 @@
+package com.example.ui
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.GoalsRepository
+import com.example.data.SettingsRepository
+import com.example.model.Goal
+import com.example.model.GoalCategory
+import com.example.model.GoalPriority
+import com.example.model.GoalSortOrder
+import com.example.model.ThemeMode
+import com.example.model.UserPreferences
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+sealed interface UiState<out T> {
+    data object Loading : UiState<Nothing>
+    data class Success<T>(val data: T) : UiState<T>
+    data class Error(val message: String) : UiState<Nothing>
+}
+
+enum class GoalStatusFilter(val persianLabel: String) {
+    ALL("همه"),
+    ACTIVE("در حال انجام"),
+    COMPLETED("تکمیل‌شده")
+}
+
+data class GoalsFilterState(
+    val searchQuery: String = "",
+    val selectedCategory: GoalCategory? = null,
+    val statusFilter: GoalStatusFilter = GoalStatusFilter.ALL
+)
+
+class GoalsViewModel(
+    private val repository: GoalsRepository,
+    private val settingsRepository: SettingsRepository,
+    private val currentUserId: String
+) : ViewModel() {
+
+    private val _filterState = MutableStateFlow(GoalsFilterState())
+    val filterState: StateFlow<GoalsFilterState> = _filterState.asStateFlow()
+
+    private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
+
+    private val _isSaving = MutableStateFlow(false)
+    val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    val preferences: StateFlow<UserPreferences> = settingsRepository.preferencesFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UserPreferences()
+        )
+
+    private val rawGoalsState: StateFlow<UiState<List<Goal>>> = repository.observeGoals(currentUserId)
+        .map<List<Goal>, UiState<List<Goal>>> { UiState.Success(it) }
+        .catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val rootError = firestoreError ?: error
+            Log.w(TAG, "Error observing goals", rootError)
+            emit(UiState.Error(rootError.localizedMessage ?: "خطا در دریافت اهداف از سرور"))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = UiState.Loading
+        )
+
+    val allGoalsState: StateFlow<UiState<List<Goal>>> = rawGoalsState
+
+    val filteredGoalsState: StateFlow<UiState<List<Goal>>> = combine(
+        rawGoalsState,
+        _filterState,
+        preferences
+    ) { state, filter, prefs ->
+        when (state) {
+            is UiState.Loading -> UiState.Loading
+            is UiState.Error -> state
+            is UiState.Success -> {
+                val filtered = state.data
+                    .filter { goal ->
+                        if (!prefs.showCompletedGoals && goal.completed) {
+                            return@filter false
+                        }
+                        val matchesStatus = when (filter.statusFilter) {
+                            GoalStatusFilter.ALL -> true
+                            GoalStatusFilter.ACTIVE -> !goal.completed
+                            GoalStatusFilter.COMPLETED -> goal.completed
+                        }
+                        val matchesCategory = filter.selectedCategory == null ||
+                            goal.categoryEnum() == filter.selectedCategory
+                        val query = filter.searchQuery.trim()
+                        val matchesQuery = query.isEmpty() ||
+                            goal.title.contains(query, ignoreCase = true) ||
+                            goal.description.contains(query, ignoreCase = true) ||
+                            goal.milestones.any { it.contains(query, ignoreCase = true) }
+                        matchesStatus && matchesCategory && matchesQuery
+                    }
+                    .let { list ->
+                        when (prefs.sortOrder) {
+                            GoalSortOrder.PRIORITY -> list.sortedWith(
+                                compareBy<Goal> { it.completed }
+                                    .thenBy { it.priorityEnum().sortWeight }
+                                    .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
+                            )
+                            GoalSortOrder.NEWEST -> list.sortedWith(
+                                compareBy<Goal> { it.completed }
+                                    .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
+                            )
+                            GoalSortOrder.PROGRESS -> list.sortedWith(
+                                compareBy<Goal> { it.completed }
+                                    .thenByDescending { it.progress }
+                                    .thenBy { it.priorityEnum().sortWeight }
+                            )
+                        }
+                    }
+                UiState.Success(filtered)
+            }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = UiState.Loading
+    )
+
+    fun updateSearchQuery(query: String) {
+        _filterState.value = _filterState.value.copy(searchQuery = query)
+    }
+
+    fun selectCategory(category: GoalCategory?) {
+        _filterState.value = _filterState.value.copy(
+            selectedCategory = if (_filterState.value.selectedCategory == category) null else category
+        )
+    }
+
+    fun selectStatusFilter(status: GoalStatusFilter) {
+        _filterState.value = _filterState.value.copy(statusFilter = status)
+    }
+
+    fun saveGoal(
+        editingGoal: Goal?,
+        title: String,
+        description: String,
+        category: GoalCategory,
+        priority: GoalPriority,
+        progress: Int,
+        targetDateLabel: String,
+        milestones: List<String>,
+        onSuccess: () -> Unit
+    ) {
+        if (_isSaving.value) return
+        viewModelScope.launch {
+            _isSaving.value = true
+            val result = if (editingGoal == null) {
+                repository.addGoal(
+                    title = title,
+                    description = description,
+                    category = category,
+                    priority = priority,
+                    progress = progress,
+                    targetDateLabel = targetDateLabel,
+                    milestones = milestones
+                )
+            } else {
+                repository.updateGoalDetails(
+                    goalId = editingGoal.id,
+                    title = title,
+                    description = description,
+                    category = category,
+                    priority = priority,
+                    progress = progress,
+                    targetDateLabel = targetDateLabel,
+                    milestones = milestones,
+                    existingCompletedMilestones = editingGoal.completedMilestones
+                )
+            }
+            _isSaving.value = false
+            result.onSuccess {
+                _snackbarEvents.tryEmit(
+                    if (editingGoal == null) "هدف جدید با موفقیت ثبت شد"
+                    else "تغییرات هدف ذخیره شد"
+                )
+                onSuccess()
+            }.onFailure { err ->
+                _snackbarEvents.tryEmit(err.localizedMessage ?: "خطا در ذخیره هدف")
+            }
+        }
+    }
+
+    fun toggleGoalCompletion(goal: Goal) {
+        viewModelScope.launch {
+            repository.toggleGoalCompletion(goal)
+                .onSuccess {
+                    if (!goal.completed) {
+                        _snackbarEvents.tryEmit("آفرین! هدف «${goal.title}» تکمیل شد")
+                    }
+                }
+                .onFailure { err ->
+                    _snackbarEvents.tryEmit(err.localizedMessage ?: "خطا در به‌روزرسانی وضعیت هدف")
+                }
+        }
+    }
+
+    fun toggleMilestone(goal: Goal, milestoneTitle: String) {
+        viewModelScope.launch {
+            repository.toggleMilestone(goal, milestoneTitle)
+                .onFailure { err ->
+                    _snackbarEvents.tryEmit(err.localizedMessage ?: "خطا در به‌روزرسانی زیرمرحله")
+                }
+        }
+    }
+
+    fun deleteGoal(goal: Goal) {
+        viewModelScope.launch {
+            repository.deleteGoal(goal.id)
+                .onSuccess {
+                    _snackbarEvents.tryEmit("هدف «${goal.title}» حذف شد")
+                }
+                .onFailure { err ->
+                    _snackbarEvents.tryEmit(err.localizedMessage ?: "خطا در حذف هدف")
+                }
+        }
+    }
+
+    fun updateThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    }
+
+    fun updateShowCompletedGoals(show: Boolean) {
+        viewModelScope.launch { settingsRepository.setShowCompletedGoals(show) }
+    }
+
+    fun updateShowMotivationalBanner(show: Boolean) {
+        viewModelScope.launch { settingsRepository.setShowMotivationalBanner(show) }
+    }
+
+    fun updateSortOrder(order: GoalSortOrder) {
+        viewModelScope.launch { settingsRepository.setSortOrder(order) }
+    }
+
+    private companion object {
+        const val TAG = "GoalsViewModel"
+        const val STOP_TIMEOUT_MILLIS = 5000L
+    }
+}

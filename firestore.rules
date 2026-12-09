@@ -1,0 +1,141 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes unless explicitly matched below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['PERSONAL', 'CAREER', 'HEALTH', 'LEARNING', 'FINANCE', 'CREATIVE'];
+    }
+
+    function isValidPriority(priority) {
+      return priority in ['HIGH', 'MEDIUM', 'LOW'];
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list &&
+             arr.size() <= maxLen &&
+             (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 80));
+    }
+
+    function isValidGoal(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string &&
+             data.title.size() >= 1 &&
+             data.title.size() <= 100 &&
+             data.description is string &&
+             data.description.size() <= 500 &&
+             data.category is string &&
+             data.category.size() <= 30 &&
+             isValidCategory(data.category) &&
+             data.priority is string &&
+             data.priority.size() <= 20 &&
+             isValidPriority(data.priority) &&
+             data.completed is bool &&
+             data.progress is int &&
+             data.progress >= 0 &&
+             data.progress <= 100 &&
+             data.targetDateLabel is string &&
+             data.targetDateLabel.size() <= 40 &&
+             isValidStringList(data.milestones, 12) &&
+             isValidStringList(data.completedMilestones, 12) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isToggleGoalAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'completed',
+        'progress',
+        'completedMilestones',
+        'updatedAt'
+      ]);
+    }
+
+    function isEditGoalDetailsAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'title',
+        'description',
+        'category',
+        'priority',
+        'completed',
+        'progress',
+        'targetDateLabel',
+        'milestones',
+        'completedMilestones',
+        'updatedAt'
+      ]);
+    }
+
+    match /users/{userId}/goals/{goalId} {
+      allow get: if isOwner(userId) && isValidId(goalId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(goalId) &&
+                       incoming().keys().hasAll([
+                         'userId',
+                         'title',
+                         'description',
+                         'category',
+                         'priority',
+                         'completed',
+                         'progress',
+                         'targetDateLabel',
+                         'milestones',
+                         'completedMilestones',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId',
+                         'title',
+                         'description',
+                         'category',
+                         'priority',
+                         'completed',
+                         'progress',
+                         'targetDateLabel',
+                         'milestones',
+                         'completedMilestones',
+                         'createdAt',
+                         'updatedAt'
+                       ]) &&
+                       isValidGoal(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(goalId) &&
+                       isValidGoal(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (isToggleGoalAction() || isEditGoalDetailsAction());
+
+      allow delete: if isOwner(userId) && isValidId(goalId);
+    }
+  }
+}

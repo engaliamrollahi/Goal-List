@@ -1,0 +1,6 @@
+{
+  "name": "لیست اهداف",
+  "description": "برنامه مدیریت و پیگیری لیست اهداف شخصی با طراحی مدرن، همگام‌سازی ابری و بخش‌های راهنما، تنظیمات و درباره برنامه",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

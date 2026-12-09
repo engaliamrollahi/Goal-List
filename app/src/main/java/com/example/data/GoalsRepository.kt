@@ -1,0 +1,270 @@
+package com.example.data
+
+import android.content.Context
+import com.example.R
+import com.example.model.Goal
+import com.example.model.GoalCategory
+import com.example.model.GoalPriority
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+
+class GoalsRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    constructor(context: Context) : this(
+        FirebaseFirestore.getInstance(
+            context.applicationContext.getString(R.string.firestore_database_id)
+        )
+    )
+
+    private fun requireUserId(): String {
+        val uid = auth.currentUser?.uid
+        if (uid.isNullOrBlank()) {
+            throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+        }
+        return uid
+    }
+
+    fun observeGoals(userId: String): Flow<List<Goal>> = flow {
+        if (userId.isBlank()) {
+            throw IllegalStateException("Cannot observe goals with blank userId.")
+        }
+        val path = "users/$userId/goals"
+        emitAll(
+            db.collection("users")
+                .document(userId)
+                .collection("goals")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        Goal::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                    val exceptionToLog = firestoreError ?: (error as? Exception)
+                    if (exceptionToLog != null && auth.currentUser?.uid == userId) {
+                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+                    }
+                    throw error
+                }
+        )
+    }
+
+    suspend fun addGoal(
+        title: String,
+        description: String,
+        category: GoalCategory,
+        priority: GoalPriority,
+        progress: Int,
+        targetDateLabel: String,
+        milestones: List<String>
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals"
+        return try {
+            val uid = requireUserId()
+            val cleanTitle = title.trim().take(100)
+            require(cleanTitle.isNotEmpty()) { "عنوان هدف نمی‌تواند خالی باشد." }
+            val cleanDescription = description.trim().take(500)
+            val cleanTargetDate = targetDateLabel.trim().take(40)
+            val cleanMilestones = milestones
+                .map { it.trim().take(80) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(12)
+            val clampedProgress = progress.coerceIn(0, 100)
+            val isDone = clampedProgress == 100
+
+            val docRef = db.collection("users").document(uid).collection("goals").document()
+            docPath = docRef.path
+
+            val payload = mapOf(
+                "userId" to uid,
+                "title" to cleanTitle,
+                "description" to cleanDescription,
+                "category" to category.name,
+                "priority" to priority.name,
+                "completed" to isDone,
+                "progress" to clampedProgress.toLong(),
+                "targetDateLabel" to cleanTargetDate,
+                "milestones" to cleanMilestones,
+                "completedMilestones" to if (isDone) cleanMilestones else emptyList(),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateGoalDetails(
+        goalId: String,
+        title: String,
+        description: String,
+        category: GoalCategory,
+        priority: GoalPriority,
+        progress: Int,
+        targetDateLabel: String,
+        milestones: List<String>,
+        existingCompletedMilestones: List<String>
+    ): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals/$goalId"
+        return try {
+            val uid = requireUserId()
+            require(goalId.isNotBlank()) { "شناسه هدف نامعتبر است." }
+            val cleanTitle = title.trim().take(100)
+            require(cleanTitle.isNotEmpty()) { "عنوان هدف نمی‌تواند خالی باشد." }
+            val cleanDescription = description.trim().take(500)
+            val cleanTargetDate = targetDateLabel.trim().take(40)
+            val cleanMilestones = milestones
+                .map { it.trim().take(80) }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .take(12)
+
+            val preservedCompleted = existingCompletedMilestones
+                .filter { it in cleanMilestones }
+                .distinct()
+                .take(12)
+
+            val computedProgress = if (cleanMilestones.isNotEmpty()) {
+                ((preservedCompleted.size.toFloat() / cleanMilestones.size) * 100f).toInt().coerceIn(0, 100)
+            } else {
+                progress.coerceIn(0, 100)
+            }
+            val isDone = computedProgress == 100
+
+            val docRef = db.collection("users").document(uid).collection("goals").document(goalId)
+            docPath = docRef.path
+
+            docRef.update(
+                mapOf(
+                    "title" to cleanTitle,
+                    "description" to cleanDescription,
+                    "category" to category.name,
+                    "priority" to priority.name,
+                    "completed" to isDone,
+                    "progress" to computedProgress.toLong(),
+                    "targetDateLabel" to cleanTargetDate,
+                    "milestones" to cleanMilestones,
+                    "completedMilestones" to preservedCompleted,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleGoalCompletion(goal: Goal): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals/${goal.id}"
+        return try {
+            val uid = requireUserId()
+            require(goal.id.isNotBlank()) { "شناسه هدف نامعتبر است." }
+            val newCompleted = !goal.completed
+            val newProgress = if (newCompleted) 100L else if (goal.milestones.isNotEmpty()) 0L else 0L
+            val newCompletedMilestones = if (newCompleted) goal.milestones.take(12) else emptyList()
+
+            val docRef = db.collection("users").document(uid).collection("goals").document(goal.id)
+            docPath = docRef.path
+
+            docRef.update(
+                mapOf(
+                    "completed" to newCompleted,
+                    "progress" to newProgress,
+                    "completedMilestones" to newCompletedMilestones,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleMilestone(goal: Goal, milestoneTitle: String): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals/${goal.id}"
+        return try {
+            val uid = requireUserId()
+            require(goal.id.isNotBlank()) { "شناسه هدف نامعتبر است." }
+            val currentCompleted = goal.completedMilestones.toMutableList()
+            if (milestoneTitle in currentCompleted) {
+                currentCompleted.removeAll { it == milestoneTitle }
+            } else {
+                currentCompleted.add(milestoneTitle)
+            }
+            val cleanCompleted = currentCompleted.filter { it in goal.milestones }.distinct().take(12)
+            val newProgress = if (goal.milestones.isNotEmpty()) {
+                ((cleanCompleted.size.toFloat() / goal.milestones.size) * 100f).toLong().coerceIn(0L, 100L)
+            } else {
+                goal.progress.coerceIn(0L, 100L)
+            }
+            val newCompleted = newProgress == 100L
+
+            val docRef = db.collection("users").document(uid).collection("goals").document(goal.id)
+            docPath = docRef.path
+
+            docRef.update(
+                mapOf(
+                    "completed" to newCompleted,
+                    "progress" to newProgress,
+                    "completedMilestones" to cleanCompleted,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteGoal(goalId: String): Result<Unit> {
+        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals/$goalId"
+        return try {
+            val uid = requireUserId()
+            require(goalId.isNotBlank()) { "شناسه هدف نامعتبر است." }
+            val docRef = db.collection("users").document(uid).collection("goals").document(goalId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+}

@@ -1,0 +1,89 @@
+<resources>
+    <string name="app_name">لیست اهداف</string>
+    <string name="app_subtitle">برنامه‌ریز هوشمند و ابری اهداف شخصی</string>
+    <string name="version_label">نسخه ۱.۱ (ساخت ۲)</string>
+
+    <!-- Navigation Tabs -->
+    <string name="nav_goals">اهداف</string>
+    <string name="nav_guide">راهنما</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="nav_about">درباره</string>
+
+    <!-- Auth Screen -->
+    <string name="auth_welcome_title">به لیست اهداف خوش آمدید</string>
+    <string name="auth_welcome_desc">اهداف خود را به گام‌های کوچک بشکنید، پیشرفت روزانه را دنبال کنید و همه چیز را با حساب گوگل خود در ابر همگام نگه دارید.</string>
+    <string name="auth_google_button">ورود با حساب گوگل</string>
+    <string name="auth_checking_session">در حال بررسی حساب کاربری…</string>
+    <string name="auth_config_missing">تنظیمات ورود گوگل یافت نشد.</string>
+    <string name="auth_unexpected_credential">نوع اعتبارنامه دریافتی معتبر نیست.</string>
+    <string name="auth_failed_generic">ورود با خطا مواجه شد. لطفاً دوباره تلاش کنید.</string>
+
+    <!-- Goals Screen -->
+    <string name="goals_hero_title">مسیر موفقیت شما</string>
+    <string name="goals_search_hint">جستجو در اهداف…</string>
+    <string name="goals_add_fab">افزودن هدف</string>
+    <string name="goals_empty_title">هنوز هدفی ثبت نکرده‌اید</string>
+    <string name="goals_empty_desc">اولین هدف خود را بنویسید، زیرمراحل آن را مشخص کنید و قدم‌به‌قدم به قله نزدیک‌تر شوید.</string>
+    <string name="goals_empty_filtered_title">هدفی با این فیلتر پیدا نشد</string>
+    <string name="goals_empty_filtered_desc">فیلترها یا عبارت جستجو را تغییر دهید تا اهداف شما نمایش داده شوند.</string>
+    <string name="goals_add_first">ثبت اولین هدف</string>
+    <string name="goals_loading">در حال بارگذاری اهداف شما…</string>
+    <string name="goals_retry">تلاش مجدد</string>
+
+    <!-- Goal Editor Dialog -->
+    <string name="editor_new_goal">هدف جدید</string>
+    <string name="editor_edit_goal">ویرایش هدف</string>
+    <string name="editor_title_label">عنوان هدف</string>
+    <string name="editor_title_placeholder">مثلاً: مطالعه ۱۲ کتاب در سال</string>
+    <string name="editor_desc_label">توضیحات و انگیزه (اختیاری)</string>
+    <string name="editor_desc_placeholder">چرا این هدف برای شما مهم است؟</string>
+    <string name="editor_target_date_label">بازه یا تاریخ هدف (اختیاری)</string>
+    <string name="editor_target_date_placeholder">مثلاً: پایان تابستان ۱۴۰۶</string>
+    <string name="editor_category_label">دسته‌بندی</string>
+    <string name="editor_priority_label">اولویت</string>
+    <string name="editor_progress_label">درصد پیشرفت دستی</string>
+    <string name="editor_milestones_label">زیرمراحل (گام‌های اجرایی)</string>
+    <string name="editor_milestone_hint">نام زیرمرحله جدید…</string>
+    <string name="editor_add_milestone">افزودن گام</string>
+    <string name="editor_save">ذخیره هدف</string>
+    <string name="editor_cancel">انصراف</string>
+    <string name="editor_delete">حذف هدف</string>
+    <string name="error_title_required">لطفاً عنوان هدف را وارد کنید.</string>
+
+    <!-- Content Descriptions -->
+    <string name="cd_hero_banner">بنر مسیر اهداف</string>
+    <string name="cd_empty_illustration">تصویر لیست خالی اهداف</string>
+    <string name="cd_add_goal">افزودن هدف جدید</string>
+    <string name="cd_toggle_complete">تغییر وضعیت تکمیل هدف</string>
+    <string name="cd_edit_goal">ویرایش هدف</string>
+    <string name="cd_delete_goal">حذف هدف</string>
+    <string name="cd_clear_search">پاک کردن جستجو</string>
+    <string name="cd_app_icon">نشان برنامه لیست اهداف</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_appearance_section">ظاهر و نمایش</string>
+    <string name="settings_theme_label">حالت رنگ برنامه</string>
+    <string name="settings_theme_system">پیش‌فرض سیستم</string>
+    <string name="settings_theme_light">روشن</string>
+    <string name="settings_theme_dark">تاریک</string>
+    <string name="settings_list_section">مدیریت لیست اهداف</string>
+    <string name="settings_show_completed">نمایش اهداف تکمیل‌شده</string>
+    <string name="settings_show_completed_desc">اهداف انجام‌شده در لیست اصلی نمایش داده شوند</string>
+    <string name="settings_show_banner">نمایش کارت پیشرفت و انگیزه</string>
+    <string name="settings_show_banner_desc">نمایش بنر خلاصه عملکرد در بالای صفحه اهداف</string>
+    <string name="settings_sort_label">مرتب‌سازی پیش‌فرض</string>
+    <string name="settings_account_section">حساب کاربری و همگام‌سازی</string>
+    <string name="settings_sync_active">همگام‌سازی ابری فعال است</string>
+    <string name="settings_sign_out">خروج از حساب گوگل</string>
+
+    <!-- Guide Screen -->
+    <string name="guide_title">راهنمای جامع لیست اهداف</string>
+    <string name="guide_subtitle">با این اصول ساده، رویاهای خود را به دستاوردهای واقعی تبدیل کنید.</string>
+
+    <!-- About Screen -->
+    <string name="about_title">درباره لیست اهداف</string>
+    <string name="about_story_title">طراحی یکپارچه، هویت مستقل</string>
+    <string name="about_story_body">برنامه «لیست اهداف» به صورت کاملاً مستقل و با شناسه اختصاصی طراحی شده است، اما در زبان بصری، رنگ‌بندی مدرن، تایپوگرافی خوانای فارسی و چیدمان متریال ۳ با خانواده برنامه‌های طراحی‌شده هم‌خوانی کامل دارد.</string>
+    <string name="about_changelog_title">تازه‌های نسخه ۱.۱</string>
+</resources>
