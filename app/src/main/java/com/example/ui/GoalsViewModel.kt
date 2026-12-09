@@ -70,6 +70,8 @@ class GoalsViewModel(
     private val currentUserId: String
 ) : ViewModel() {
 
+    val isCloudSignedIn: Boolean = currentUserId.isNotBlank()
+
     private val _filterState = MutableStateFlow(GoalsFilterState())
     val filterState: StateFlow<GoalsFilterState> = _filterState.asStateFlow()
 
@@ -95,6 +97,22 @@ class GoalsViewModel(
             initialValue = UserPreferences()
         )
 
+    init {
+        if (currentUserId.isNotBlank()) {
+            viewModelScope.launch {
+                repository.syncLocalGoalsToCloud(currentUserId)
+                    .onSuccess { syncedCount ->
+                        if (syncedCount > 0) {
+                            _snackbarEvents.tryEmit("$syncedCount هدف محلی به حساب ابری شما منتقل شد")
+                        }
+                    }
+                    .onFailure { error ->
+                        Log.w(TAG, "Failed to migrate local goals to cloud", error)
+                    }
+            }
+        }
+    }
+
     private val rawGoalsState: StateFlow<UiState<List<Goal>>> = repository.observeGoals(currentUserId)
         .map<List<Goal>, UiState<List<Goal>>> { UiState.Success(it) }
         .catch { error ->
@@ -104,7 +122,7 @@ class GoalsViewModel(
             if (firestoreError == null && error is CancellationException) throw error
             val rootError = firestoreError ?: error
             Log.w(TAG, "Error observing goals", rootError)
-            emit(UiState.Error(rootError.localizedMessage ?: "خطا در دریافت اهداف از سرور"))
+            emit(UiState.Error(rootError.localizedMessage ?: "خطا در دریافت لیست اهداف"))
         }
         .stateIn(
             scope = viewModelScope,

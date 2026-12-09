@@ -23,12 +23,15 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,12 +57,14 @@ import com.example.model.UserPreferences
 @Composable
 fun SettingsScreen(
     preferences: UserPreferences,
+    isSignedIn: Boolean,
     userDisplayName: String?,
     userEmail: String?,
     onThemeModeChange: (ThemeMode) -> Unit,
     onShowCompletedChange: (Boolean) -> Unit,
     onShowBannerChange: (Boolean) -> Unit,
     onSortOrderChange: (GoalSortOrder) -> Unit,
+    onOpenProfileClick: () -> Unit,
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -224,7 +229,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Account & Cloud Sync Section
+            // Account & Profile Sync Section
             item(key = "account_card") {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -246,25 +251,41 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
-                                color = MaterialTheme.colorScheme.primaryContainer,
+                                color = if (isSignedIn) {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                },
                                 shape = CircleShape,
                                 modifier = Modifier.size(46.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = (userDisplayName?.firstOrNull() ?: 'ک').toString(),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
+                                    if (isSignedIn) {
+                                        Text(
+                                            text = (userDisplayName?.firstOrNull() ?: 'ک').toString(),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Person,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = userDisplayName?.takeIf { it.isNotBlank() } ?: "کاربر گوگل",
+                                    text = if (isSignedIn) {
+                                        userDisplayName?.takeIf { it.isNotBlank() } ?: "کاربر گوگل"
+                                    } else {
+                                        "حالت مهمان (آفلاین)"
+                                    },
                                     style = MaterialTheme.typography.titleMedium
                                 )
-                                if (!userEmail.isNullOrBlank()) {
+                                if (isSignedIn && !userEmail.isNullOrBlank()) {
                                     Text(
                                         text = userEmail,
                                         style = MaterialTheme.typography.bodySmall,
@@ -273,7 +294,11 @@ fun SettingsScreen(
                                 }
                             }
                             Surface(
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                color = if (isSignedIn) {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                },
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Row(
@@ -282,44 +307,72 @@ fun SettingsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.CloudDone,
+                                        imageVector = if (isSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        tint = if (isSignedIn) {
+                                            MaterialTheme.colorScheme.onTertiaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        },
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
-                                        text = "متصل",
+                                        text = if (isSignedIn) "متصل" else "محلی",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                                        color = if (isSignedIn) {
+                                            MaterialTheme.colorScheme.onTertiaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        }
                                     )
                                 }
                             }
                         }
 
                         Text(
-                            text = stringResource(R.string.settings_sync_active),
+                            text = stringResource(
+                                if (isSignedIn) R.string.settings_sync_active else R.string.settings_local_mode_desc
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        OutlinedButton(
-                            onClick = onSignOutClick,
+                        FilledTonalButton(
+                            onClick = onOpenProfileClick,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .minimumInteractiveComponentSize()
-                                .testTag("sign_out_button"),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            ),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
+                                .testTag("settings_open_profile_button")
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                imageVector = Icons.Rounded.Person,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.settings_sign_out))
+                            Text(stringResource(R.string.settings_manage_in_profile))
+                        }
+
+                        if (isSignedIn) {
+                            OutlinedButton(
+                                onClick = onSignOutClick,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("sign_out_button"),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                ),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.settings_sign_out))
+                            }
                         }
                     }
                 }
@@ -340,7 +393,7 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "نسخه ${BuildConfig.VERSION_NAME} (کد ${BuildConfig.VERSION_CODE})",
+                            text = "${stringResource(R.string.app_name)} • نسخه ${BuildConfig.VERSION_NAME} (کد ${BuildConfig.VERSION_CODE})",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )

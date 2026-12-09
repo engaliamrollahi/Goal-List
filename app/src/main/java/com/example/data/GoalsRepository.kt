@@ -2,6 +2,9 @@ package com.example.data
 
 import android.content.Context
 import com.example.R
+import com.example.data.local.LocalGoalDao
+import com.example.data.local.LocalGoalEntity
+import com.example.data.local.LocalGoalsDatabase
 import com.example.model.Goal
 import com.example.model.GoalCategory
 import com.example.model.GoalPriority
@@ -23,26 +26,34 @@ import kotlinx.coroutines.tasks.await
 
 class GoalsRepository(
     private val db: FirebaseFirestore,
+    private val localDao: LocalGoalDao,
     private val auth: FirebaseAuth = Firebase.auth
 ) {
     constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
+        db = FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
-        )
+        ),
+        localDao = LocalGoalsDatabase.getInstance(context).localGoalDao()
     )
 
-    private fun requireUserId(): String {
-        val uid = auth.currentUser?.uid
-        if (uid.isNullOrBlank()) {
-            throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
-        }
-        return uid
-    }
+    private fun currentSignedInUid(): String? =
+        auth.currentUser?.uid?.takeIf { it.isNotBlank() }
 
     fun observeGoals(userId: String): Flow<List<Goal>> = flow {
         if (userId.isBlank()) {
-            throw IllegalStateException("Cannot observe goals with blank userId.")
+            emitAll(
+                localDao.observeGoals().map { entities ->
+                    entities.map { it.toGoal() }
+                }
+            )
+            return@flow
         }
+
+        if (auth.currentUser?.uid != userId) {
+            emit(emptyList())
+            return@flow
+        }
+
         val path = "users/$userId/goals"
         emitAll(
             db.collection("users")
@@ -69,6 +80,56 @@ class GoalsRepository(
         )
     }
 
+    suspend fun syncLocalGoalsToCloud(userId: String): Result<Int> {
+        if (userId.isBlank() || auth.currentUser?.uid != userId) {
+            return Result.success(0)
+        }
+        val path = "users/$userId/goals"
+        return try {
+            val localGoals = localDao.getAllOnce()
+            if (localGoals.isEmpty()) {
+                return Result.success(0)
+            }
+            var syncedCount = 0
+            for (entity in localGoals) {
+                val docRef = db.collection("users").document(userId).collection("goals").document()
+                val milestones = LocalGoalEntity.decodeStringList(entity.milestonesJson)
+                    .map { it.trim().take(80) }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .take(12)
+                val completedMilestones = LocalGoalEntity.decodeStringList(entity.completedMilestonesJson)
+                    .filter { it in milestones }
+                    .distinct()
+                    .take(12)
+                val clampedProgress = entity.progress.coerceIn(0L, 100L)
+                val payload = mapOf(
+                    "userId" to userId,
+                    "title" to entity.title.trim().take(100).ifEmpty { "هدف بدون عنوان" },
+                    "description" to entity.description.trim().take(500),
+                    "category" to entity.category,
+                    "priority" to entity.priority,
+                    "completed" to entity.completed,
+                    "progress" to clampedProgress,
+                    "targetDateLabel" to entity.targetDateLabel.trim().take(40),
+                    "milestones" to milestones,
+                    "completedMilestones" to completedMilestones,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                docRef.set(payload).await()
+                localDao.deleteById(entity.id)
+                syncedCount++
+            }
+            Result.success(syncedCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun addGoal(
         title: String,
         description: String,
@@ -78,9 +139,9 @@ class GoalsRepository(
         targetDateLabel: String,
         milestones: List<String>
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals"
+        val uid = currentSignedInUid()
+        var docPath = "users/${uid ?: "local"}/goals"
         return try {
-            val uid = requireUserId()
             val cleanTitle = title.trim().take(100)
             require(cleanTitle.isNotEmpty()) { "عنوان هدف نمی‌تواند خالی باشد." }
             val cleanDescription = description.trim().take(500)
@@ -92,6 +153,27 @@ class GoalsRepository(
                 .take(12)
             val clampedProgress = progress.coerceIn(0, 100)
             val isDone = clampedProgress == 100
+            val initialCompletedMilestones = if (isDone) cleanMilestones else emptyList()
+
+            if (uid == null) {
+                val now = System.currentTimeMillis()
+                localDao.upsert(
+                    LocalGoalEntity(
+                        title = cleanTitle,
+                        description = cleanDescription,
+                        category = category.name,
+                        priority = priority.name,
+                        completed = isDone,
+                        progress = clampedProgress.toLong(),
+                        targetDateLabel = cleanTargetDate,
+                        milestonesJson = LocalGoalEntity.encodeStringList(cleanMilestones),
+                        completedMilestonesJson = LocalGoalEntity.encodeStringList(initialCompletedMilestones),
+                        createdAtMillis = now,
+                        updatedAtMillis = now
+                    )
+                )
+                return Result.success(Unit)
+            }
 
             val docRef = db.collection("users").document(uid).collection("goals").document()
             docPath = docRef.path
@@ -106,7 +188,7 @@ class GoalsRepository(
                 "progress" to clampedProgress.toLong(),
                 "targetDateLabel" to cleanTargetDate,
                 "milestones" to cleanMilestones,
-                "completedMilestones" to if (isDone) cleanMilestones else emptyList(),
+                "completedMilestones" to initialCompletedMilestones,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -115,7 +197,9 @@ class GoalsRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, docPath)
+            if (uid != null) {
+                handleFirestoreError(e, OperationType.CREATE, docPath)
+            }
             Result.failure(e)
         }
     }
@@ -131,9 +215,9 @@ class GoalsRepository(
         milestones: List<String>,
         existingCompletedMilestones: List<String>
     ): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals/$goalId"
+        val uid = currentSignedInUid()
+        var docPath = "users/${uid ?: "local"}/goals/$goalId"
         return try {
-            val uid = requireUserId()
             require(goalId.isNotBlank()) { "شناسه هدف نامعتبر است." }
             val cleanTitle = title.trim().take(100)
             require(cleanTitle.isNotEmpty()) { "عنوان هدف نمی‌تواند خالی باشد." }
@@ -157,6 +241,28 @@ class GoalsRepository(
             }
             val isDone = computedProgress == 100
 
+            if (uid == null) {
+                val existing = localDao.getById(goalId)
+                val now = System.currentTimeMillis()
+                localDao.upsert(
+                    LocalGoalEntity(
+                        id = goalId,
+                        title = cleanTitle,
+                        description = cleanDescription,
+                        category = category.name,
+                        priority = priority.name,
+                        completed = isDone,
+                        progress = computedProgress.toLong(),
+                        targetDateLabel = cleanTargetDate,
+                        milestonesJson = LocalGoalEntity.encodeStringList(cleanMilestones),
+                        completedMilestonesJson = LocalGoalEntity.encodeStringList(preservedCompleted),
+                        createdAtMillis = existing?.createdAtMillis ?: now,
+                        updatedAtMillis = now
+                    )
+                )
+                return Result.success(Unit)
+            }
+
             val docRef = db.collection("users").document(uid).collection("goals").document(goalId)
             docPath = docRef.path
 
@@ -178,19 +284,36 @@ class GoalsRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            if (uid != null) {
+                handleFirestoreError(e, OperationType.UPDATE, docPath)
+            }
             Result.failure(e)
         }
     }
 
     suspend fun toggleGoalCompletion(goal: Goal): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals/${goal.id}"
+        val uid = currentSignedInUid()
+        var docPath = "users/${uid ?: "local"}/goals/${goal.id}"
         return try {
-            val uid = requireUserId()
             require(goal.id.isNotBlank()) { "شناسه هدف نامعتبر است." }
             val newCompleted = !goal.completed
-            val newProgress = if (newCompleted) 100L else if (goal.milestones.isNotEmpty()) 0L else 0L
+            val newProgress = if (newCompleted) 100L else 0L
             val newCompletedMilestones = if (newCompleted) goal.milestones.take(12) else emptyList()
+
+            if (uid == null) {
+                val existing = localDao.getById(goal.id)
+                if (existing != null) {
+                    localDao.upsert(
+                        existing.copy(
+                            completed = newCompleted,
+                            progress = newProgress,
+                            completedMilestonesJson = LocalGoalEntity.encodeStringList(newCompletedMilestones),
+                            updatedAtMillis = System.currentTimeMillis()
+                        )
+                    )
+                }
+                return Result.success(Unit)
+            }
 
             val docRef = db.collection("users").document(uid).collection("goals").document(goal.id)
             docPath = docRef.path
@@ -207,15 +330,17 @@ class GoalsRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            if (uid != null) {
+                handleFirestoreError(e, OperationType.UPDATE, docPath)
+            }
             Result.failure(e)
         }
     }
 
     suspend fun toggleMilestone(goal: Goal, milestoneTitle: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals/${goal.id}"
+        val uid = currentSignedInUid()
+        var docPath = "users/${uid ?: "local"}/goals/${goal.id}"
         return try {
-            val uid = requireUserId()
             require(goal.id.isNotBlank()) { "شناسه هدف نامعتبر است." }
             val currentCompleted = goal.completedMilestones.toMutableList()
             if (milestoneTitle in currentCompleted) {
@@ -230,6 +355,21 @@ class GoalsRepository(
                 goal.progress.coerceIn(0L, 100L)
             }
             val newCompleted = newProgress == 100L
+
+            if (uid == null) {
+                val existing = localDao.getById(goal.id)
+                if (existing != null) {
+                    localDao.upsert(
+                        existing.copy(
+                            completed = newCompleted,
+                            progress = newProgress,
+                            completedMilestonesJson = LocalGoalEntity.encodeStringList(cleanCompleted),
+                            updatedAtMillis = System.currentTimeMillis()
+                        )
+                    )
+                }
+                return Result.success(Unit)
+            }
 
             val docRef = db.collection("users").document(uid).collection("goals").document(goal.id)
             docPath = docRef.path
@@ -246,16 +386,22 @@ class GoalsRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            if (uid != null) {
+                handleFirestoreError(e, OperationType.UPDATE, docPath)
+            }
             Result.failure(e)
         }
     }
 
     suspend fun deleteGoal(goalId: String): Result<Unit> {
-        var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/goals/$goalId"
+        val uid = currentSignedInUid()
+        var docPath = "users/${uid ?: "local"}/goals/$goalId"
         return try {
-            val uid = requireUserId()
             require(goalId.isNotBlank()) { "شناسه هدف نامعتبر است." }
+            if (uid == null) {
+                localDao.deleteById(goalId)
+                return Result.success(Unit)
+            }
             val docRef = db.collection("users").document(uid).collection("goals").document(goalId)
             docPath = docRef.path
             docRef.delete().await()
@@ -263,7 +409,9 @@ class GoalsRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, docPath)
+            if (uid != null) {
+                handleFirestoreError(e, OperationType.DELETE, docPath)
+            }
             Result.failure(e)
         }
     }

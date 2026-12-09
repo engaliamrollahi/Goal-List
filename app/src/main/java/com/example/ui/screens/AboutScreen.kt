@@ -170,8 +170,8 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                         )
                         AboutFeatureRow(
                             icon = Icons.Rounded.CloudDone,
-                            title = "همگام‌سازی ابری لحظه‌ای",
-                            desc = "ذخیره‌سازی امن اهداف روی حساب شخصی شما با پشتیبانی از بازیابی خودکار"
+                            title = "کارکرد آفلاین + همگام‌سازی اختیاری در پروفایل",
+                            desc = "شروع مستقیم بدون اجبار به لاگین و انتقال خودکار اهداف محلی هنگام ورود به گوگل در تب پروفایل"
                         )
                         AboutFeatureRow(
                             icon = Icons.Rounded.CheckCircle,
@@ -209,10 +209,10 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "• افزودن دستیار و مربی هوشمند Gemini با پاسخگویی زنده (Streaming)\n" +
-                                "• پیشنهاد خودکار زیرمراحل، توضیحات و بازه زمانی در فرم ساخت هدف\n" +
-                                "• ایمن‌سازی درخواست‌های هوش مصنوعی با Firebase App Check\n" +
-                                "• ارتقای بخش‌های راهنما، تنظیمات و درباره برنامه در نسخه ۱.۲",
+                            text = "• حذف اجبار ورود در صفحه نخست و اجرای مستقیم صفحه اصلی اهداف\n" +
+                                "• افزودن تب اختصاصی «پروفایل» با آمار پیشرفت و ورود اختیاری با گوگل\n" +
+                                "• ذخیره‌سازی محلی با Room در حالت مهمان و انتقال خودکار به ابر پس از ورود\n" +
+                                "• به‌روزرسانی کامل تب‌های پروفایل، راهنما، تنظیمات و درباره به نسخه ۱.۴",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

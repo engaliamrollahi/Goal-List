@@ -1,22 +1,30 @@
 <resources>
     <string name="app_name">لیست اهداف</string>
     <string name="app_subtitle">برنامه‌ریز هوشمند و ابری اهداف شخصی</string>
-    <string name="version_label">نسخه ۱.۲ (ساخت ۳)</string>
+    <string name="version_label">نسخه ۱.۴ (ساخت ۵)</string>
 
     <!-- Navigation Tabs -->
     <string name="nav_goals">اهداف</string>
+    <string name="nav_profile">پروفایل</string>
     <string name="nav_guide">راهنما</string>
     <string name="nav_settings">تنظیمات</string>
     <string name="nav_about">درباره</string>
 
-    <!-- Auth Screen -->
-    <string name="auth_welcome_title">به لیست اهداف خوش آمدید</string>
-    <string name="auth_welcome_desc">اهداف خود را به گام‌های کوچک بشکنید، پیشرفت روزانه را دنبال کنید و همه چیز را با حساب گوگل خود در ابر همگام نگه دارید.</string>
+    <!-- Auth & Profile -->
     <string name="auth_google_button">ورود با حساب گوگل</string>
-    <string name="auth_checking_session">در حال بررسی حساب کاربری…</string>
     <string name="auth_config_missing">تنظیمات ورود گوگل یافت نشد.</string>
     <string name="auth_unexpected_credential">نوع اعتبارنامه دریافتی معتبر نیست.</string>
     <string name="auth_failed_generic">ورود با خطا مواجه شد. لطفاً دوباره تلاش کنید.</string>
+    <string name="profile_guest_title">حالت مهمان (ذخیره آفلاین روی دستگاه)</string>
+    <string name="profile_guest_badge">ذخیره محلی فعال</string>
+    <string name="profile_guest_desc">بدون نیاز به ورود می‌توانید تمام اهداف خود را مدیریت کنید. با ورود اختیاری به گوگل، اهداف محلی شما به ابر منتقل شده و در همه دستگاه‌ها همگام می‌شوند.</string>
+    <string name="profile_cloud_badge">همگام‌سازی ابری فعال</string>
+    <string name="profile_cloud_desc">اهداف شما به صورت لحظه‌ای روی حساب گوگل شما ذخیره و پشتیبان‌گیری می‌شوند.</string>
+    <string name="profile_stats_title">آمار پیشرفت شما</string>
+    <string name="profile_sign_out">خروج از حساب گوگل</string>
+    <string name="profile_back_to_goals">مشاهده لیست اهداف</string>
+    <string name="profile_open_settings">تنظیمات برنامه</string>
+    <string name="cd_open_profile">باز کردن پروفایل کاربری</string>
 
     <!-- Goals Screen -->
     <string name="goals_hero_title">مسیر موفقیت شما</string>
@@ -28,7 +36,6 @@
     <string name="goals_empty_filtered_desc">فیلترها یا عبارت جستجو را تغییر دهید تا اهداف شما نمایش داده شوند.</string>
     <string name="goals_add_first">ثبت اولین هدف</string>
     <string name="goals_loading">در حال بارگذاری اهداف شما…</string>
-    <string name="goals_retry">تلاش مجدد</string>
 
     <!-- Gemini AI Assistant -->
     <string name="ai_coach_button">مربی هوشمند Gemini</string>
@@ -87,8 +94,10 @@
     <string name="settings_sort_label">مرتب‌سازی پیش‌فرض</string>
     <string name="settings_ai_section">هوش مصنوعی Gemini</string>
     <string name="settings_ai_status_desc">پیشنهاد خودکار زیرمراحل و مربی هوشمند اهداف با Firebase AI Logic و App Check فعال است.</string>
-    <string name="settings_account_section">حساب کاربری و همگام‌سازی</string>
+    <string name="settings_account_section">حساب کاربری و پروفایل</string>
     <string name="settings_sync_active">همگام‌سازی ابری فعال است</string>
+    <string name="settings_local_mode_desc">در حالت مهمان هستید؛ اهداف شما با Room روی دستگاه ذخیره می‌شوند.</string>
+    <string name="settings_manage_in_profile">مدیریت حساب و ورود در پروفایل</string>
     <string name="settings_sign_out">خروج از حساب گوگل</string>
 
     <!-- Guide Screen -->
@@ -99,5 +108,5 @@
     <string name="about_title">درباره لیست اهداف</string>
     <string name="about_story_title">طراحی یکپارچه، هویت مستقل</string>
     <string name="about_story_body">برنامه «لیست اهداف» به صورت کاملاً مستقل و با شناسه اختصاصی طراحی شده است، اما در زبان بصری، رنگ‌بندی مدرن، تایپوگرافی خوانای فارسی و چیدمان متریال ۳ با خانواده برنامه‌های طراحی‌شده هم‌خوانی کامل دارد.</string>
-    <string name="about_changelog_title">تازه‌های نسخه ۱.۲</string>
+    <string name="about_changelog_title">تازه‌های نسخه ۱.۴</string>
 </resources>

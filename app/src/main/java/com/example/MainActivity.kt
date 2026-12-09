@@ -14,20 +14,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Help
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -36,6 +41,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -48,11 +54,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -64,16 +72,18 @@ import com.example.data.AiGoalRepository
 import com.example.data.GoalsRepository
 import com.example.data.SettingsRepository
 import com.example.data.configureAppCheck
+import com.example.data.local.LocalGoalsDatabase
 import com.example.model.Goal
 import com.example.model.UserPreferences
 import com.example.ui.GoalsViewModel
-import com.example.ui.auth.AuthScreen
+import com.example.ui.auth.attemptAutoSignIn
 import com.example.ui.auth.signOut
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AiCoachDialog
 import com.example.ui.screens.GoalEditorDialog
 import com.example.ui.screens.GoalsScreen
 import com.example.ui.screens.GuideScreen
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.GoalsListTheme
 import com.google.firebase.Firebase
@@ -88,6 +98,7 @@ private enum class AppTab(
     val testTag: String
 ) {
     GOALS(R.string.nav_goals, Icons.Rounded.Flag, Icons.Outlined.Flag, "tab_goals"),
+    PROFILE(R.string.nav_profile, Icons.Rounded.Person, Icons.Outlined.Person, "tab_profile"),
     GUIDE(R.string.nav_guide, Icons.Rounded.Help, Icons.Outlined.HelpOutline, "tab_guide"),
     SETTINGS(R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings, "tab_settings"),
     ABOUT(R.string.nav_about, Icons.Rounded.Info, Icons.Outlined.Info, "tab_about")
@@ -114,6 +125,9 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun AppContent(settingsRepo: SettingsRepository) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
 
     DisposableEffect(Unit) {
@@ -126,29 +140,42 @@ private fun AppContent(settingsRepo: SettingsRepository) {
         }
     }
 
-    val user = currentUser
-    if (user == null) {
-        AuthScreen(
-            onAuthSuccess = { currentUser = Firebase.auth.currentUser }
+    // Attempt silent auto-sign-in in background without blocking the main Goals screen
+    LaunchedEffect(Unit) {
+        attemptAutoSignIn(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = { currentUser = Firebase.auth.currentUser },
+            onUnauthenticated = {},
+            scope = scope
         )
-    } else {
-        key(user.uid) {
-            AuthenticatedGoalsShell(
-                currentUserId = user.uid,
-                userDisplayName = user.displayName,
-                userEmail = user.email,
-                settingsRepo = settingsRepo
-            )
-        }
+    }
+
+    val uid = currentUser?.uid.orEmpty()
+    var selectedTab by rememberSaveable { mutableStateOf(AppTab.GOALS) }
+
+    key(uid) {
+        MainGoalsShell(
+            currentUserId = uid,
+            userDisplayName = currentUser?.displayName,
+            userEmail = currentUser?.email,
+            selectedTab = selectedTab,
+            onSelectTab = { selectedTab = it },
+            onAuthChanged = { currentUser = Firebase.auth.currentUser },
+            settingsRepo = settingsRepo
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AuthenticatedGoalsShell(
+private fun MainGoalsShell(
     currentUserId: String,
     userDisplayName: String?,
     userEmail: String?,
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit,
+    onAuthChanged: () -> Unit,
     settingsRepo: SettingsRepository
 ) {
     val context = LocalContext.current
@@ -156,7 +183,7 @@ private fun AuthenticatedGoalsShell(
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val viewModel: GoalsViewModel = viewModel(
-        key = currentUserId,
+        key = currentUserId.ifBlank { "guest" },
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
@@ -164,8 +191,9 @@ private fun AuthenticatedGoalsShell(
                 }
                 val databaseId = app.getString(R.string.firestore_database_id)
                 val db = FirebaseFirestore.getInstance(databaseId)
+                val localDao = LocalGoalsDatabase.getInstance(app).localGoalDao()
                 GoalsViewModel(
-                    repository = GoalsRepository(db),
+                    repository = GoalsRepository(db = db, localDao = localDao),
                     settingsRepository = settingsRepo,
                     aiRepository = AiGoalRepository(),
                     currentUserId = currentUserId
@@ -190,13 +218,12 @@ private fun AuthenticatedGoalsShell(
         }
     }
 
-    var selectedTab by rememberSaveable { mutableStateOf(AppTab.GOALS) }
     var showEditorDialog by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
     var showAiCoachDialog by remember { mutableStateOf(false) }
 
     BackHandler(enabled = selectedTab != AppTab.GOALS) {
-        selectedTab = AppTab.GOALS
+        onSelectTab(AppTab.GOALS)
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -212,12 +239,42 @@ private fun AuthenticatedGoalsShell(
                         Text(
                             text = when (selectedTab) {
                                 AppTab.GOALS -> stringResource(R.string.app_name)
+                                AppTab.PROFILE -> stringResource(R.string.nav_profile)
                                 AppTab.GUIDE -> stringResource(R.string.nav_guide)
                                 AppTab.SETTINGS -> stringResource(R.string.nav_settings)
                                 AppTab.ABOUT -> stringResource(R.string.nav_about)
                             },
                             style = MaterialTheme.typography.headlineMedium
                         )
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = { onSelectTab(AppTab.PROFILE) },
+                            modifier = Modifier.testTag("topbar_profile_button")
+                        ) {
+                            if (viewModel.isCloudSignedIn) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = (userDisplayName?.firstOrNull() ?: 'ک').toString(),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                                        )
+                                    }
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Person,
+                                    contentDescription = stringResource(R.string.cd_open_profile),
+                                    tint = MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                        }
                     },
                     colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
@@ -235,7 +292,7 @@ private fun AuthenticatedGoalsShell(
                             val selected = selectedTab == tab
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = { selectedTab = tab },
+                                onClick = { onSelectTab(tab) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -285,7 +342,7 @@ private fun AuthenticatedGoalsShell(
                             val selected = selectedTab == tab
                             NavigationRailItem(
                                 selected = selected,
-                                onClick = { selectedTab = tab },
+                                onClick = { onSelectTab(tab) },
                                 icon = {
                                     Icon(
                                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -325,20 +382,40 @@ private fun AuthenticatedGoalsShell(
                             onDeleteGoal = viewModel::deleteGoal
                         )
 
+                        AppTab.PROFILE -> ProfileScreen(
+                            isSignedIn = viewModel.isCloudSignedIn,
+                            userDisplayName = userDisplayName,
+                            userEmail = userEmail,
+                            allGoalsState = allGoalsState,
+                            onAuthSuccess = onAuthChanged,
+                            onSignOutClick = {
+                                signOut(
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onSignOutComplete = onAuthChanged
+                                )
+                            },
+                            onOpenGoalsClick = { onSelectTab(AppTab.GOALS) },
+                            onOpenSettingsClick = { onSelectTab(AppTab.SETTINGS) }
+                        )
+
                         AppTab.GUIDE -> GuideScreen()
 
                         AppTab.SETTINGS -> SettingsScreen(
                             preferences = preferences,
+                            isSignedIn = viewModel.isCloudSignedIn,
                             userDisplayName = userDisplayName,
                             userEmail = userEmail,
                             onThemeModeChange = viewModel::updateThemeMode,
                             onShowCompletedChange = viewModel::updateShowCompletedGoals,
                             onShowBannerChange = viewModel::updateShowMotivationalBanner,
                             onSortOrderChange = viewModel::updateSortOrder,
+                            onOpenProfileClick = { onSelectTab(AppTab.PROFILE) },
                             onSignOutClick = {
                                 signOut(
                                     credentialManager = credentialManager,
-                                    scope = scope
+                                    scope = scope,
+                                    onSignOutComplete = onAuthChanged
                                 )
                             }
                         )

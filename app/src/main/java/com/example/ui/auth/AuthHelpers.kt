@@ -160,7 +160,8 @@ fun signOut(
 fun GoogleSignInButton(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    testTag: String = "profile_google_sign_in_button"
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -189,7 +190,7 @@ fun GoogleSignInButton(
         modifier = modifier
             .fillMaxWidth()
             .height(54.dp)
-            .testTag("google_sign_in_button"),
+            .testTag(testTag),
         shape = MaterialTheme.shapes.medium,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
