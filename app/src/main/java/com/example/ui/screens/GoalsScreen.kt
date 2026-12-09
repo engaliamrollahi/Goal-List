@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -41,6 +42,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -93,6 +95,7 @@ fun GoalsScreen(
     onSearchChange: (String) -> Unit,
     onSelectCategory: (GoalCategory?) -> Unit,
     onSelectStatus: (GoalStatusFilter) -> Unit,
+    onOpenAiCoach: () -> Unit,
     onAddGoalClick: () -> Unit,
     onEditGoalClick: (Goal) -> Unit,
     onToggleGoalComplete: (Goal) -> Unit,
@@ -126,6 +129,28 @@ fun GoalsScreen(
                         totalCount = totalCount,
                         completedCount = completedCount,
                         averageProgress = averageProgress
+                    )
+                }
+            }
+
+            item(key = "ai_coach_launcher") {
+                FilledTonalButton(
+                    onClick = onOpenAiCoach,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("open_ai_coach_button"),
+                    shape = MaterialTheme.shapes.medium
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = stringResource(R.string.cd_open_ai_coach),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.ai_coach_button),
+                        style = MaterialTheme.typography.titleSmall
                     )
                 }
             }

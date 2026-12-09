@@ -180,8 +180,8 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                         )
                         AboutFeatureRow(
                             icon = Icons.Rounded.AutoAwesome,
-                            title = "طراحی مدرن و هماهنگ متریال ۳",
-                            desc = "پشتیبانی کامل از راست‌به‌چپ فارسی، فونت وزیرمتن و حالت روشن و تاریک"
+                            title = "مربی هوشمند و پیشنهاد گام با Gemini",
+                            desc = "طراحی خودکار زیرمراحل هدف و گفتگوی تعاملی برای اولویت‌بندی و تمرکز با Firebase AI Logic"
                         )
                         AboutFeatureRow(
                             icon = Icons.Rounded.Security,
@@ -209,10 +209,10 @@ fun AboutScreen(modifier: Modifier = Modifier) {
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "• راه‌اندازی مستقل برنامه لیست اهداف با پکیج و شناسه مجزا\n" +
-                                "• طراحی هماهنگ و یکپارچه با ظاهر متریال ۳ و فونت‌های فارسی\n" +
-                                "• افزودن ۴ تب کامل: اهداف، راهنما، تنظیمات و درباره برنامه\n" +
-                                "• پشتیبانی از زیرمراحل، فیلتر دسته‌بندی، جستجو و تم تاریک/روشن",
+                            text = "• افزودن دستیار و مربی هوشمند Gemini با پاسخگویی زنده (Streaming)\n" +
+                                "• پیشنهاد خودکار زیرمراحل، توضیحات و بازه زمانی در فرم ساخت هدف\n" +
+                                "• ایمن‌سازی درخواست‌های هوش مصنوعی با Firebase App Check\n" +
+                                "• ارتقای بخش‌های راهنما، تنظیمات و درباره برنامه در نسخه ۱.۲",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

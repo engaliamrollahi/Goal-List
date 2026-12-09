@@ -16,12 +16,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -50,6 +53,7 @@ import com.example.R
 import com.example.model.Goal
 import com.example.model.GoalCategory
 import com.example.model.GoalPriority
+import com.example.ui.AiPlanState
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -57,6 +61,9 @@ import kotlin.math.roundToInt
 fun GoalEditorDialog(
     editingGoal: Goal?,
     isSaving: Boolean,
+    aiPlanState: AiPlanState,
+    onGenerateAiPlan: (title: String, description: String, category: GoalCategory) -> Unit,
+    onConsumeAiPlan: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -86,8 +93,28 @@ fun GoalEditorDialog(
     var showTitleError by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
+    LaunchedEffect(aiPlanState) {
+        if (aiPlanState is AiPlanState.Success) {
+            val plan = aiPlanState.plan
+            if (description.isBlank() && plan.refinedDescription.isNotBlank()) {
+                description = plan.refinedDescription
+            }
+            if (targetDate.isBlank() && plan.suggestedTargetTimeframe.isNotBlank()) {
+                targetDate = plan.suggestedTargetTimeframe
+            }
+            plan.milestones.forEach { step ->
+                if (milestones.size < 12 && step !in milestones) {
+                    milestones.add(step)
+                }
+            }
+            onConsumeAiPlan()
+        }
+    }
+
+    val isAiLoading = aiPlanState is AiPlanState.Loading
+
     Dialog(
-        onDismissRequest = { if (!isSaving) onDismiss() },
+        onDismissRequest = { if (!isSaving && !isAiLoading) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
@@ -150,6 +177,52 @@ fun GoalEditorDialog(
                         .fillMaxWidth()
                         .testTag("editor_title_input")
                 )
+
+                FilledTonalButton(
+                    onClick = {
+                        if (title.isBlank()) {
+                            showTitleError = true
+                        } else {
+                            onGenerateAiPlan(title, description, category)
+                        }
+                    },
+                    enabled = !isAiLoading && !isSaving,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ai_suggest_plan_button")
+                ) {
+                    if (isAiLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.ai_suggest_plan_loading))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.ai_suggest_plan_button))
+                    }
+                }
+
+                if (aiPlanState is AiPlanState.Error) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = aiPlanState.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
 
                 OutlinedTextField(
                     value = description,
@@ -319,7 +392,7 @@ fun GoalEditorDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        enabled = !isSaving,
+                        enabled = !isSaving && !isAiLoading,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("editor_cancel_button")
@@ -342,7 +415,7 @@ fun GoalEditorDialog(
                                 )
                             }
                         },
-                        enabled = !isSaving,
+                        enabled = !isSaving && !isAiLoading,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("editor_save_button")

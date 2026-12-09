@@ -3,8 +3,11 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AiGoalRepository
+import com.example.data.CoachTurn
 import com.example.data.GoalsRepository
 import com.example.data.SettingsRepository
+import com.example.data.SuggestedGoalPlan
 import com.example.model.Goal
 import com.example.model.GoalCategory
 import com.example.model.GoalPriority
@@ -14,6 +17,7 @@ import com.example.model.UserPreferences
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -33,6 +37,20 @@ sealed interface UiState<out T> {
     data class Error(val message: String) : UiState<Nothing>
 }
 
+sealed interface AiPlanState {
+    data object Idle : AiPlanState
+    data object Loading : AiPlanState
+    data class Success(val plan: SuggestedGoalPlan) : AiPlanState
+    data class Error(val message: String) : AiPlanState
+}
+
+sealed interface CoachStreamState {
+    data object Idle : CoachStreamState
+    data object Loading : CoachStreamState
+    data class Streaming(val text: String) : CoachStreamState
+    data class Error(val message: String) : CoachStreamState
+}
+
 enum class GoalStatusFilter(val persianLabel: String) {
     ALL("همه"),
     ACTIVE("در حال انجام"),
@@ -48,6 +66,7 @@ data class GoalsFilterState(
 class GoalsViewModel(
     private val repository: GoalsRepository,
     private val settingsRepository: SettingsRepository,
+    private val aiRepository: AiGoalRepository,
     private val currentUserId: String
 ) : ViewModel() {
 
@@ -59,6 +78,15 @@ class GoalsViewModel(
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
+
+    private val _aiPlanState = MutableStateFlow<AiPlanState>(AiPlanState.Idle)
+    val aiPlanState: StateFlow<AiPlanState> = _aiPlanState.asStateFlow()
+
+    private val _coachMessages = MutableStateFlow<List<CoachTurn>>(emptyList())
+    val coachMessages: StateFlow<List<CoachTurn>> = _coachMessages.asStateFlow()
+
+    private val _coachStreamState = MutableStateFlow<CoachStreamState>(CoachStreamState.Idle)
+    val coachStreamState: StateFlow<CoachStreamState> = _coachStreamState.asStateFlow()
 
     val preferences: StateFlow<UserPreferences> = settingsRepository.preferencesFlow
         .stateIn(
@@ -153,6 +181,99 @@ class GoalsViewModel(
 
     fun selectStatusFilter(status: GoalStatusFilter) {
         _filterState.value = _filterState.value.copy(statusFilter = status)
+    }
+
+    fun generateMilestonePlan(
+        title: String,
+        description: String,
+        category: GoalCategory
+    ) {
+        if (title.isBlank()) {
+            _aiPlanState.value = AiPlanState.Error("ابتدا عنوان هدف را بنویسید تا هوش مصنوعی زیرمراحل را پیشنهاد دهد.")
+            return
+        }
+        viewModelScope.launch {
+            _aiPlanState.value = AiPlanState.Loading
+            try {
+                val plan = aiRepository.generateGoalPlan(
+                    title = title,
+                    description = description,
+                    category = category
+                )
+                _aiPlanState.value = AiPlanState.Success(plan)
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "AI goal plan generation timed out", e)
+                _aiPlanState.value = AiPlanState.Error("زمان پاسخگویی هوش مصنوعی به پایان رسید. لطفاً دوباره تلاش کنید.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "AI goal plan generation failed", e)
+                _aiPlanState.value = AiPlanState.Error(
+                    e.localizedMessage ?: "خطا در دریافت پیشنهاد از Gemini."
+                )
+            }
+        }
+    }
+
+    fun resetAiPlanState() {
+        _aiPlanState.value = AiPlanState.Idle
+    }
+
+    fun analyzeAllGoals() {
+        val goals = (allGoalsState.value as? UiState.Success)?.data.orEmpty()
+        val prompt = if (goals.isEmpty()) {
+            "من هنوز هدفی در لیست اهداف ثبت نکرده‌ام. ۳ پیشنهاد الهام‌بخش برای شروع اهداف مهم زندگی به من بده."
+        } else {
+            "لطفاً اهداف فعلی من را تحلیل کن، مهم‌ترین اولویت این هفته را مشخص کن و یک قدم عملی کوتاه برای هر هدف فوری پیشنهاد بده."
+        }
+        sendCoachMessage(prompt)
+    }
+
+    fun sendCoachMessage(userMessage: String) {
+        val clean = userMessage.trim()
+        if (clean.isEmpty()) return
+        if (_coachStreamState.value is CoachStreamState.Loading ||
+            _coachStreamState.value is CoachStreamState.Streaming
+        ) {
+            return
+        }
+
+        val previousHistory = _coachMessages.value
+        val goals = (allGoalsState.value as? UiState.Success)?.data.orEmpty()
+        _coachMessages.value = previousHistory + CoachTurn(isUser = true, text = clean)
+        _coachStreamState.value = CoachStreamState.Loading
+
+        viewModelScope.launch {
+            try {
+                val fullReply = aiRepository.streamCoachReply(
+                    history = previousHistory,
+                    userPrompt = clean,
+                    goalsContext = goals,
+                    onStreamingText = { partial ->
+                        _coachStreamState.value = CoachStreamState.Streaming(partial)
+                    }
+                )
+                _coachMessages.value = _coachMessages.value + CoachTurn(isUser = false, text = fullReply)
+                _coachStreamState.value = CoachStreamState.Idle
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "AI coach streaming timed out", e)
+                _coachStreamState.value = CoachStreamState.Error(
+                    "زمان پاسخگویی مربی هوشمند به پایان رسید. لطفاً دوباره تلاش کنید."
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "AI coach streaming failed", e)
+                _coachStreamState.value = CoachStreamState.Error(
+                    e.localizedMessage ?: "ارتباط با مربی هوشمند Gemini برقرار نشد."
+                )
+            }
+        }
+    }
+
+    fun clearCoachChat() {
+        _coachMessages.value = emptyList()
+        _coachStreamState.value = CoachStreamState.Idle
     }
 
     fun saveGoal(

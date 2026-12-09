@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">لیست اهداف</string>
     <string name="app_subtitle">برنامه‌ریز هوشمند و ابری اهداف شخصی</string>
-    <string name="version_label">نسخه ۱.۱ (ساخت ۲)</string>
+    <string name="version_label">نسخه ۱.۲ (ساخت ۳)</string>
 
     <!-- Navigation Tabs -->
     <string name="nav_goals">اهداف</string>
@@ -29,6 +29,18 @@
     <string name="goals_add_first">ثبت اولین هدف</string>
     <string name="goals_loading">در حال بارگذاری اهداف شما…</string>
     <string name="goals_retry">تلاش مجدد</string>
+
+    <!-- Gemini AI Assistant -->
+    <string name="ai_coach_button">مربی هوشمند Gemini</string>
+    <string name="ai_coach_title">مربی هوشمند اهداف</string>
+    <string name="ai_coach_subtitle">پاسخگویی زنده با Gemini AI Logic</string>
+    <string name="ai_coach_thinking">مربی هوشمند در حال نوشتن پاسخ…</string>
+    <string name="ai_coach_input_hint">سؤال یا هدف خود را بپرسید…</string>
+    <string name="ai_suggest_plan_button">پیشنهاد گام‌ها با هوش مصنوعی</string>
+    <string name="ai_suggest_plan_loading">در حال طراحی زیرمراحل هوشمند…</string>
+    <string name="cd_open_ai_coach">باز کردن مربی هوشمند</string>
+    <string name="cd_send_coach_message">ارسال پیام به مربی هوشمند</string>
+    <string name="cd_clear_coach_chat">پاک کردن گفتگوی مربی</string>
 
     <!-- Goal Editor Dialog -->
     <string name="editor_new_goal">هدف جدید</string>
@@ -73,6 +85,8 @@
     <string name="settings_show_banner">نمایش کارت پیشرفت و انگیزه</string>
     <string name="settings_show_banner_desc">نمایش بنر خلاصه عملکرد در بالای صفحه اهداف</string>
     <string name="settings_sort_label">مرتب‌سازی پیش‌فرض</string>
+    <string name="settings_ai_section">هوش مصنوعی Gemini</string>
+    <string name="settings_ai_status_desc">پیشنهاد خودکار زیرمراحل و مربی هوشمند اهداف با Firebase AI Logic و App Check فعال است.</string>
     <string name="settings_account_section">حساب کاربری و همگام‌سازی</string>
     <string name="settings_sync_active">همگام‌سازی ابری فعال است</string>
     <string name="settings_sign_out">خروج از حساب گوگل</string>
@@ -85,5 +99,5 @@
     <string name="about_title">درباره لیست اهداف</string>
     <string name="about_story_title">طراحی یکپارچه، هویت مستقل</string>
     <string name="about_story_body">برنامه «لیست اهداف» به صورت کاملاً مستقل و با شناسه اختصاصی طراحی شده است، اما در زبان بصری، رنگ‌بندی مدرن، تایپوگرافی خوانای فارسی و چیدمان متریال ۳ با خانواده برنامه‌های طراحی‌شده هم‌خوانی کامل دارد.</string>
-    <string name="about_changelog_title">تازه‌های نسخه ۱.۱</string>
+    <string name="about_changelog_title">تازه‌های نسخه ۱.۲</string>
 </resources>

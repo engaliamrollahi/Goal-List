@@ -60,14 +60,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.AiGoalRepository
 import com.example.data.GoalsRepository
 import com.example.data.SettingsRepository
+import com.example.data.configureAppCheck
 import com.example.model.Goal
 import com.example.model.UserPreferences
 import com.example.ui.GoalsViewModel
 import com.example.ui.auth.AuthScreen
 import com.example.ui.auth.signOut
 import com.example.ui.screens.AboutScreen
+import com.example.ui.screens.AiCoachDialog
 import com.example.ui.screens.GoalEditorDialog
 import com.example.ui.screens.GoalsScreen
 import com.example.ui.screens.GuideScreen
@@ -93,6 +96,8 @@ private enum class AppTab(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Configure Firebase App Check with launch intent before any UI or ViewModels
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             val context = LocalContext.current
@@ -162,6 +167,7 @@ private fun AuthenticatedGoalsShell(
                 GoalsViewModel(
                     repository = GoalsRepository(db),
                     settingsRepository = settingsRepo,
+                    aiRepository = AiGoalRepository(),
                     currentUserId = currentUserId
                 )
             }
@@ -173,6 +179,9 @@ private fun AuthenticatedGoalsShell(
     val filterState by viewModel.filterState.collectAsStateWithLifecycle()
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+    val aiPlanState by viewModel.aiPlanState.collectAsStateWithLifecycle()
+    val coachMessages by viewModel.coachMessages.collectAsStateWithLifecycle()
+    val coachStreamState by viewModel.coachStreamState.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -184,6 +193,7 @@ private fun AuthenticatedGoalsShell(
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.GOALS) }
     var showEditorDialog by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
+    var showAiCoachDialog by remember { mutableStateOf(false) }
 
     BackHandler(enabled = selectedTab != AppTab.GOALS) {
         selectedTab = AppTab.GOALS
@@ -244,6 +254,7 @@ private fun AuthenticatedGoalsShell(
                     ExtendedFloatingActionButton(
                         onClick = {
                             editingGoal = null
+                            viewModel.resetAiPlanState()
                             showEditorDialog = true
                         },
                         icon = {
@@ -298,12 +309,15 @@ private fun AuthenticatedGoalsShell(
                             onSearchChange = viewModel::updateSearchQuery,
                             onSelectCategory = viewModel::selectCategory,
                             onSelectStatus = viewModel::selectStatusFilter,
+                            onOpenAiCoach = { showAiCoachDialog = true },
                             onAddGoalClick = {
                                 editingGoal = null
+                                viewModel.resetAiPlanState()
                                 showEditorDialog = true
                             },
                             onEditGoalClick = { goal ->
                                 editingGoal = goal
+                                viewModel.resetAiPlanState()
                                 showEditorDialog = true
                             },
                             onToggleGoalComplete = viewModel::toggleGoalCompletion,
@@ -339,7 +353,13 @@ private fun AuthenticatedGoalsShell(
             GoalEditorDialog(
                 editingGoal = editingGoal,
                 isSaving = isSaving,
-                onDismiss = { showEditorDialog = false },
+                aiPlanState = aiPlanState,
+                onGenerateAiPlan = viewModel::generateMilestonePlan,
+                onConsumeAiPlan = viewModel::resetAiPlanState,
+                onDismiss = {
+                    viewModel.resetAiPlanState()
+                    showEditorDialog = false
+                },
                 onSave = { title, desc, category, priority, progress, targetDate, milestones ->
                     viewModel.saveGoal(
                         editingGoal = editingGoal,
@@ -350,15 +370,30 @@ private fun AuthenticatedGoalsShell(
                         progress = progress,
                         targetDateLabel = targetDate,
                         milestones = milestones,
-                        onSuccess = { showEditorDialog = false }
+                        onSuccess = {
+                            viewModel.resetAiPlanState()
+                            showEditorDialog = false
+                        }
                     )
                 },
                 onDelete = editingGoal?.let { goalToDelete ->
                     {
                         viewModel.deleteGoal(goalToDelete)
+                        viewModel.resetAiPlanState()
                         showEditorDialog = false
                     }
                 }
+            )
+        }
+
+        if (showAiCoachDialog) {
+            AiCoachDialog(
+                messages = coachMessages,
+                streamState = coachStreamState,
+                onSendMessage = viewModel::sendCoachMessage,
+                onAnalyzeGoalsClick = viewModel::analyzeAllGoals,
+                onClearChat = viewModel::clearCoachChat,
+                onDismiss = { showAiCoachDialog = false }
             )
         }
     }
