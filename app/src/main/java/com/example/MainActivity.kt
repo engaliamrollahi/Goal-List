@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Help
 import androidx.compose.material.icons.rounded.Info
@@ -96,6 +97,7 @@ import com.example.model.AppLanguageTone
 import com.example.model.FullUserPreferences
 import com.example.model.Goal
 import com.example.ui.GoalsViewModel
+import com.example.ui.UiState
 import com.example.ui.auth.attemptAutoSignIn
 import com.example.ui.auth.signOut
 import com.example.ui.components.CelebrationConfettiOverlay
@@ -103,6 +105,7 @@ import com.example.ui.components.CoffeeEnergyDialog
 import com.example.ui.components.DailyCoinPacksDialog
 import com.example.ui.components.HeartShopDialog
 import com.example.ui.components.SceneryWeatherBackground
+import com.example.ui.components.StatsDashboardScreen
 import com.example.ui.components.TopHudBar
 import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AiCoachDialog
@@ -273,6 +276,7 @@ private fun MainGoalsShell(
     var showEditorDialog by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
     var showAiCoachDialog by remember { mutableStateOf(false) }
+    var showStatsDashboard by remember { mutableStateOf(false) }
     var showDailyCoinsDialog by remember { mutableStateOf(false) }
     var showHeartShopDialog by remember { mutableStateOf(false) }
     var showCoffeeDialog by remember { mutableStateOf(false) }
@@ -292,8 +296,12 @@ private fun MainGoalsShell(
         context.startActivity(Intent.createChooser(shareIntent, "اشتراک‌گذاری برنامه لیست اهداف"))
     }
 
-    BackHandler(enabled = selectedTab != AppTab.GOALS) {
-        onSelectTab(AppTab.GOALS)
+    BackHandler(enabled = showStatsDashboard || selectedTab != AppTab.GOALS) {
+        if (showStatsDashboard) {
+            showStatsDashboard = false
+        } else {
+            onSelectTab(AppTab.GOALS)
+        }
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -326,6 +334,20 @@ private fun MainGoalsShell(
                             IconButton(
                                 onClick = {
                                     viewModel.playSfx(SoundEvent.CLICK)
+                                    showStatsDashboard = !showStatsDashboard
+                                },
+                                modifier = Modifier.testTag("topbar_stats_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoGraph,
+                                    contentDescription = "داشبورد آمار و نمودارها",
+                                    tint = if (showStatsDashboard) Color(0xFFFBBF24) else MaterialTheme.colorScheme.onBackground
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    viewModel.playSfx(SoundEvent.CLICK)
+                                    showStatsDashboard = false
                                     onSelectTab(AppTab.PROFILE)
                                 },
                                 modifier = Modifier.testTag("topbar_profile_button")
@@ -390,9 +412,10 @@ private fun MainGoalsShell(
                         AppTab.entries.forEach { tab ->
                             val selected = selectedTab == tab
                             NavigationBarItem(
-                                selected = selected,
+                                selected = selected && !showStatsDashboard,
                                 onClick = {
                                     viewModel.playSfx(SoundEvent.CLICK)
+                                    showStatsDashboard = false
                                     onSelectTab(tab)
                                 },
                                 icon = {
@@ -421,7 +444,7 @@ private fun MainGoalsShell(
                 }
             },
             floatingActionButton = {
-                if (selectedTab == AppTab.GOALS) {
+                if (selectedTab == AppTab.GOALS && !showStatsDashboard) {
                     ExtendedFloatingActionButton(
                         onClick = {
                             viewModel.playSfx(SoundEvent.CLICK)
@@ -456,9 +479,10 @@ private fun MainGoalsShell(
                         AppTab.entries.forEach { tab ->
                             val selected = selectedTab == tab
                             NavigationRailItem(
-                                selected = selected,
+                                selected = selected && !showStatsDashboard,
                                 onClick = {
                                     viewModel.playSfx(SoundEvent.CLICK)
+                                    showStatsDashboard = false
                                     onSelectTab(tab)
                                 },
                                 icon = {
@@ -476,6 +500,14 @@ private fun MainGoalsShell(
                 }
 
                 Box(modifier = Modifier.weight(1f)) {
+                    if (showStatsDashboard) {
+                        val currentGoals = (allGoalsState as? UiState.Success)?.data.orEmpty()
+                        StatsDashboardScreen(
+                            goals = currentGoals,
+                            economy = economy,
+                            onBackClick = { showStatsDashboard = false }
+                        )
+                    } else {
                     val animDuration = (240 * preferences.speedPreset.durationScale).toInt().coerceAtLeast(1)
                     AnimatedContent(
                         targetState = selectedTab,
@@ -495,12 +527,15 @@ private fun MainGoalsShell(
                                 allGoalsState = allGoalsState,
                                 filteredGoalsState = filteredGoalsState,
                                 filterState = filterState,
+                                economy = economy,
                                 nickname = economy.nickname.ifBlank { userDisplayName },
                                 showMotivationalBanner = preferences.showMotivationalBanner,
                                 onSearchChange = viewModel::updateSearchQuery,
                                 onSelectCategory = viewModel::selectCategory,
+                                onSelectTag = viewModel::selectTag,
                                 onSelectStatus = viewModel::selectStatusFilter,
                                 onOpenAiCoach = { showAiCoachDialog = true },
+                                onOpenStatsDashboard = { showStatsDashboard = true },
                                 onSpeakSummary = { text -> ttsManager.speakMultiLine(text, preferences) },
                                 onCompleteTurboFocus = viewModel::completeTurboFocusRound,
                                 onAddGoalClick = {
@@ -515,6 +550,8 @@ private fun MainGoalsShell(
                                 },
                                 onToggleGoalComplete = viewModel::toggleGoalCompletion,
                                 onToggleMilestone = viewModel::toggleMilestone,
+                                onAddInlineMilestone = viewModel::addMilestoneToGoal,
+                                onRemoveInlineMilestone = viewModel::removeMilestoneFromGoal,
                                 onDeleteGoal = viewModel::deleteGoal
                             )
 
@@ -581,6 +618,7 @@ private fun MainGoalsShell(
                             )
                         }
                     }
+                    }
                 }
             }
         }
@@ -598,7 +636,7 @@ private fun MainGoalsShell(
                     viewModel.resetAiPlanState()
                     showEditorDialog = false
                 },
-                onSave = { title, desc, category, priority, progress, targetDate, milestones ->
+                onSave = { title, desc, category, priority, progress, targetDate, milestones, customTags, colorHex ->
                     viewModel.saveGoal(
                         editingGoal = editingGoal,
                         title = title,
@@ -608,6 +646,8 @@ private fun MainGoalsShell(
                         progress = progress,
                         targetDateLabel = targetDate,
                         milestones = milestones,
+                        customTags = customTags,
+                        colorHex = colorHex,
                         onSuccess = {
                             viewModel.resetAiPlanState()
                             showEditorDialog = false

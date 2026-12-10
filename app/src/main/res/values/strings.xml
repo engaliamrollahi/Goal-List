@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">لیست اهداف</string>
     <string name="app_subtitle">برنامه‌ریز هوشمند و ابری اهداف شخصی</string>
-    <string name="version_label">نسخه ۱.۵ (ساخت ۶)</string>
+    <string name="version_label">نسخه ۲ (ساخت ۸)</string>
 
     <!-- Navigation Tabs -->
     <string name="nav_goals">اهداف</string>
@@ -109,5 +109,5 @@
     <string name="about_title">درباره لیست اهداف</string>
     <string name="about_story_title">طراحی یکپارچه، هویت مستقل</string>
     <string name="about_story_body">برنامه «لیست اهداف» به صورت کاملاً مستقل و با شناسه اختصاصی طراحی شده است، اما در زبان بصری، رنگ‌بندی مدرن، تایپوگرافی خوانای فارسی و چیدمان متریال ۳ با خانواده برنامه‌های طراحی‌شده هم‌خوانی کامل دارد.</string>
-    <string name="about_changelog_title">تازه‌های نسخه ۱.۵</string>
+    <string name="about_changelog_title">تازه‌های نسخه ۲</string>
 </resources>

@@ -79,9 +79,43 @@ object LocalizationHelper {
         return intArrayOf(jy, jm, jd)
     }
 
-    fun todayKey(): String {
-        val cal = Calendar.getInstance(Locale.US)
-        return "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.MONTH) + 1}-${cal.get(Calendar.DAY_OF_MONTH)}"
+    fun todayKey(): String = dateKeyForOffset(0)
+
+    fun yesterdayKey(): String = dateKeyForOffset(-1)
+
+    fun dateKeyForOffset(dayOffset: Int): String {
+        val cal = Calendar.getInstance(Locale.US).apply {
+            add(Calendar.DAY_OF_YEAR, dayOffset)
+        }
+        return String.format(
+            Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
+    }
+
+    fun recentDateKeys(days: Int): List<Pair<String, String>> {
+        return ((1 - days)..0).map { offset ->
+            val cal = Calendar.getInstance(Locale.US).apply {
+                add(Calendar.DAY_OF_YEAR, offset)
+            }
+            val key = String.format(
+                Locale.US,
+                "%04d-%02d-%02d",
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH) + 1,
+                cal.get(Calendar.DAY_OF_MONTH)
+            )
+            val jalali = gregorianToJalali(
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH) + 1,
+                cal.get(Calendar.DAY_OF_MONTH)
+            )
+            val shortLabel = "${jalali[1]}/${jalali[2]}"
+            key to shortLabel
+        }
     }
 
     fun secondsUntilMidnight(): Long {

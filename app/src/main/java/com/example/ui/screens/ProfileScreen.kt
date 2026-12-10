@@ -85,6 +85,10 @@ import com.example.model.GoalCategory
 import com.example.ui.UiState
 import com.example.ui.auth.GoogleSignInButton
 import com.example.ui.components.Beveled3DCard
+import com.example.ui.components.CategoryBreakdownChartCard
+import com.example.ui.components.CompletionDonutCard
+import com.example.ui.components.DailyActivityTrendCard
+import com.example.ui.components.StreakMomentumCard
 import com.example.ui.theme.LocalAppPreferences
 import com.example.util.LocalizationHelper
 import kotlinx.coroutines.Dispatchers
@@ -368,7 +372,24 @@ fun ProfileScreen(
                 }
             }
 
-            // 2. Analytics Scorecard + AI Coach Scorecard Review
+            // 2. Statistics Dashboard Charts & Streaks
+            item(key = "profile_streak_card") {
+                StreakMomentumCard(goals = goals, economy = economy)
+            }
+
+            item(key = "profile_donut_card") {
+                CompletionDonutCard(goals = goals)
+            }
+
+            item(key = "profile_trend_card") {
+                DailyActivityTrendCard(economy = economy)
+            }
+
+            item(key = "profile_category_card") {
+                CategoryBreakdownChartCard(goals = goals)
+            }
+
+            // 3. Analytics Scorecard + AI Coach Scorecard Review
             item(key = "analytics_scorecard") {
                 Beveled3DCard { palette ->
                     Row(
@@ -380,7 +401,7 @@ fun ProfileScreen(
                             Icon(Icons.Rounded.Timeline, contentDescription = null, tint = palette.accentColor)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "کارنامه تحلیلی حرفه‌ای",
+                                text = "کارنامه تحلیلی و تحلیل هوشمند",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = palette.contentColor
                             )
@@ -397,48 +418,7 @@ fun ProfileScreen(
                         StatBox("کل اهداف", LocalizationHelper.formatNumber(totalCount, usePersian), Modifier.weight(1f))
                         StatBox("در حال انجام", LocalizationHelper.formatNumber(activeCount, usePersian), Modifier.weight(1f))
                         StatBox("تکمیل‌شده", LocalizationHelper.formatNumber(completedCount, usePersian), Modifier.weight(1f))
-                        StatBox("توربو", LocalizationHelper.formatNumber(economy.totalFocusSessions, usePersian), Modifier.weight(1f))
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "تسلط بر دسته‌بندی‌های زندگی",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.secondaryContentColor
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    GoalCategory.entries.forEach { cat ->
-                        val catGoals = goals.filter { it.categoryEnum() == cat }
-                        val ratio = if (catGoals.isEmpty()) 0f else (catGoals.sumOf { it.progress.toInt() } / (catGoals.size * 100f)).coerceIn(0f, 1f)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = cat.persianLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.contentColor,
-                                modifier = Modifier.width(96.dp)
-                            )
-                            LinearProgressIndicator(
-                                progress = { ratio },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(7.dp)
-                                    .clip(CircleShape),
-                                color = palette.accentColor,
-                                trackColor = Color.White.copy(alpha = 0.2f),
-                                strokeCap = StrokeCap.Round
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "${LocalizationHelper.formatNumber((ratio * 100).toInt(), usePersian)}٪",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.accentColor
-                            )
-                        }
+                        StatBox("استریک", "${LocalizationHelper.formatNumber(economy.currentStreakDays, usePersian)}ر", Modifier.weight(1f))
                     }
 
                     if (topWords.isNotEmpty()) {
@@ -471,7 +451,7 @@ fun ProfileScreen(
                                 scope.launch {
                                     aiCoachNote = try {
                                         onAnalyzeScorecardWithAi(
-                                            "بر اساس کارنامه کاربر: کل اهداف=$totalCount، تکمیل‌شده=$completedCount، میانگین پیشرفت=$averageProgress٪، سطح=${economy.level}، جلسات توربو=${economy.totalFocusSessions}. یک تحلیل انگیزشی کوتاه ۳ خطی درباره نقاط قوت و یک پیشنهاد فوری بده."
+                                            "بر اساس کارنامه کاربر: کل اهداف=$totalCount، تکمیل‌شده=$completedCount، میانگین پیشرفت=$averageProgress٪، استریک فعلی=${economy.currentStreakDays} روز، سطح=${economy.level}، جلسات توربو=${economy.totalFocusSessions}. یک تحلیل انگیزشی کوتاه ۳ خطی درباره نقاط قوت و یک پیشنهاد فوری بده."
                                         )
                                     } catch (e: Exception) {
                                         e.localizedMessage ?: "خطا در تحلیل کارنامه با هوش مصنوعی"

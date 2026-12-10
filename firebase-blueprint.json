@@ -47,6 +47,14 @@
           "type": "array",
           "description": "Subset of milestone step titles marked as completed (up to 12)."
         },
+        "customTags": {
+          "type": "array",
+          "description": "Optional list of up to 8 custom user tags (max 24 chars each)."
+        },
+        "colorHex": {
+          "type": "string",
+          "description": "Optional hex color string (e.g. #2563EB) overriding category color."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

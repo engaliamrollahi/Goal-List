@@ -103,6 +103,12 @@ class SettingsRepository(private val context: Context) {
         val NICKNAME = stringPreferencesKey("profile_nickname")
         val LOCAL_CONTACT = stringPreferencesKey("profile_local_contact")
         val LOCAL_VERIFIED = booleanPreferencesKey("profile_local_verified")
+        // Version 2 Statistics & Color Coding
+        val SHOW_COLOR_CODING = booleanPreferencesKey("ui_show_color_coding")
+        val SHOW_STREAK_WIDGET = booleanPreferencesKey("ui_show_streak_widget")
+        val CURRENT_STREAK = intPreferencesKey("econ_current_streak")
+        val LAST_ACTIVE_DATE = stringPreferencesKey("econ_last_active_date")
+        val DAILY_ACTIVITY_JSON = stringPreferencesKey("econ_daily_activity_json")
     }
 
     val fullPreferencesFlow: Flow<FullUserPreferences> = appContext.dataStore.data.map { prefs ->
@@ -143,7 +149,9 @@ class SettingsRepository(private val context: Context) {
             ttsAccent = TtsAccent.safeFromName(prefs[Keys.TTS_ACCENT]),
             ttsGender = TtsVoiceGender.safeFromName(prefs[Keys.TTS_GENDER]),
             ttsSpeed = (prefs[Keys.TTS_SPEED] ?: 1.0f).coerceIn(0.6f, 1.75f),
-            ttsPauseBetweenLines = prefs[Keys.TTS_PAUSE_LINES] ?: true
+            ttsPauseBetweenLines = prefs[Keys.TTS_PAUSE_LINES] ?: true,
+            showCategoryColorCoding = prefs[Keys.SHOW_COLOR_CODING] ?: true,
+            showStreakWidget = prefs[Keys.SHOW_STREAK_WIDGET] ?: true
         )
     }
 
@@ -160,7 +168,10 @@ class SettingsRepository(private val context: Context) {
             unlockedAchievements = prefs[Keys.UNLOCKED_ACHIEVEMENTS] ?: emptySet(),
             totalFocusMinutes = prefs[Keys.FOCUS_MINUTES] ?: 0,
             totalFocusSessions = prefs[Keys.FOCUS_SESSIONS] ?: 0,
+            currentStreakDays = prefs[Keys.CURRENT_STREAK] ?: 1,
             bestStreakDays = prefs[Keys.BEST_STREAK] ?: 1,
+            lastActiveDate = prefs[Keys.LAST_ACTIVE_DATE].orEmpty(),
+            dailyActivityMap = decodeActivityMap(prefs[Keys.DAILY_ACTIVITY_JSON]),
             selectedHeroId = prefs[Keys.SELECTED_HERO] ?: "hero_atlas",
             customAvatarPath = prefs[Keys.CUSTOM_AVATAR_PATH].orEmpty(),
             shamsiBirthYear = prefs[Keys.SHAMSI_YEAR] ?: 1375,
@@ -393,5 +404,68 @@ class SettingsRepository(private val context: Context) {
         it[Keys.NICKNAME] = nickname.trim().take(40)
         it[Keys.LOCAL_CONTACT] = contact.trim().take(60)
         it[Keys.LOCAL_VERIFIED] = verified
+    }
+
+    suspend fun setShowCategoryColorCoding(enabled: Boolean) = appContext.dataStore.edit {
+        it[Keys.SHOW_COLOR_CODING] = enabled
+    }
+
+    suspend fun setShowStreakWidget(enabled: Boolean) = appContext.dataStore.edit {
+        it[Keys.SHOW_STREAK_WIDGET] = enabled
+    }
+
+    suspend fun recordDailyActivity(todayKey: String, yesterdayKey: String, increment: Int = 1) {
+        appContext.dataStore.edit { prefs ->
+            val lastDate = prefs[Keys.LAST_ACTIVE_DATE].orEmpty()
+            val prevStreak = prefs[Keys.CURRENT_STREAK] ?: 1
+            val prevBest = prefs[Keys.BEST_STREAK] ?: 1
+
+            val newStreak = when {
+                lastDate == todayKey -> prevStreak.coerceAtLeast(1)
+                lastDate == yesterdayKey -> prevStreak + 1
+                else -> 1
+            }
+            val newBest = maxOf(prevBest, newStreak)
+
+            val map = decodeActivityMap(prefs[Keys.DAILY_ACTIVITY_JSON]).toMutableMap()
+            if (increment > 0) {
+                map[todayKey] = (map[todayKey] ?: 0) + increment
+            } else if (todayKey !in map) {
+                map[todayKey] = 0
+            }
+
+            // Keep only the 21 most recent date keys sorted chronologically
+            val trimmed = map.entries
+                .sortedBy { it.key }
+                .takeLast(21)
+                .associate { it.key to it.value }
+
+            prefs[Keys.LAST_ACTIVE_DATE] = todayKey
+            prefs[Keys.CURRENT_STREAK] = newStreak
+            prefs[Keys.BEST_STREAK] = newBest
+            prefs[Keys.DAILY_ACTIVITY_JSON] = encodeActivityMap(trimmed)
+        }
+    }
+
+    private fun decodeActivityMap(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            val json = org.json.JSONObject(raw)
+            buildMap {
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    put(k, json.optInt(k, 0).coerceAtLeast(0))
+                }
+            }
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun encodeActivityMap(map: Map<String, Int>): String {
+        val json = org.json.JSONObject()
+        map.forEach { (k, v) -> json.put(k, v) }
+        return json.toString()
     }
 }

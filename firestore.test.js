@@ -29,6 +29,8 @@ function validGoalPayload(uid, overrides = {}) {
     targetDateLabel: "پایان بهار ۱۴۰۶",
     milestones: ["ثبت‌نام در دوره", "تکمیل ۱۰ درس اول"],
     completedMilestones: [],
+    customTags: ["روزانه", "مهارت"],
+    colorHex: "#7C3AED",
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -112,6 +114,8 @@ test("Owner: valid Kotlin-mirrored create, toggle update, full edit update, and 
       targetDateLabel: "تابستان ۱۴۰۶",
       milestones: ["ثبت‌نام در دوره", "تکمیل ۲۰ درس"],
       completedMilestones: ["ثبت‌نام در دوره"],
+      customTags: ["پروژه"],
+      colorHex: "#059669",
       updatedAt: new Date(Date.now() - 500),
     })
   );

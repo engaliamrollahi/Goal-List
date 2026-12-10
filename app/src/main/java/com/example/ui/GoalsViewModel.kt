@@ -65,6 +65,7 @@ enum class GoalStatusFilter(val persianLabel: String, val englishLabel: String) 
 data class GoalsFilterState(
     val searchQuery: String = "",
     val selectedCategory: GoalCategory? = null,
+    val selectedTag: String? = null,
     val statusFilter: GoalStatusFilter = GoalStatusFilter.ALL
 )
 
@@ -115,6 +116,11 @@ class GoalsViewModel(
     init {
         viewModelScope.launch {
             settingsRepository.syncCoffeeRecovery(System.currentTimeMillis())
+            settingsRepository.recordDailyActivity(
+                todayKey = LocalizationHelper.todayKey(),
+                yesterdayKey = LocalizationHelper.yesterdayKey(),
+                increment = 0
+            )
         }
         if (currentUserId.isNotBlank()) {
             viewModelScope.launch {
@@ -169,12 +175,15 @@ class GoalsViewModel(
                         }
                         val matchesCategory = filter.selectedCategory == null ||
                             goal.categoryEnum() == filter.selectedCategory
+                        val matchesTag = filter.selectedTag == null ||
+                            filter.selectedTag in goal.customTags
                         val query = filter.searchQuery.trim()
                         val matchesQuery = query.isEmpty() ||
                             goal.title.contains(query, ignoreCase = true) ||
                             goal.description.contains(query, ignoreCase = true) ||
-                            goal.milestones.any { it.contains(query, ignoreCase = true) }
-                        matchesStatus && matchesCategory && matchesQuery
+                            goal.milestones.any { it.contains(query, ignoreCase = true) } ||
+                            goal.customTags.any { it.contains(query, ignoreCase = true) }
+                        matchesStatus && matchesCategory && matchesTag && matchesQuery
                     }
                     .let { list ->
                         when (prefs.sortOrder) {
@@ -216,6 +225,14 @@ class GoalsViewModel(
         }
     }
 
+    private suspend fun recordActivityTick(increment: Int = 1) {
+        settingsRepository.recordDailyActivity(
+            todayKey = LocalizationHelper.todayKey(),
+            yesterdayKey = LocalizationHelper.yesterdayKey(),
+            increment = increment
+        )
+    }
+
     fun updateSearchQuery(query: String) {
         _filterState.value = _filterState.value.copy(searchQuery = query)
     }
@@ -224,6 +241,13 @@ class GoalsViewModel(
         playSfx(SoundEvent.CLICK)
         _filterState.value = _filterState.value.copy(
             selectedCategory = if (_filterState.value.selectedCategory == category) null else category
+        )
+    }
+
+    fun selectTag(tag: String?) {
+        playSfx(SoundEvent.CLICK)
+        _filterState.value = _filterState.value.copy(
+            selectedTag = if (_filterState.value.selectedTag == tag) null else tag
         )
     }
 
@@ -327,9 +351,12 @@ class GoalsViewModel(
                 priority = template.priority,
                 progress = 0,
                 targetDateLabel = template.targetDateLabel,
-                milestones = template.milestones
+                milestones = template.milestones,
+                customTags = listOf("الگو"),
+                colorHex = ""
             ).onSuccess {
                 playSfx(SoundEvent.START)
+                recordActivityTick(1)
                 settingsRepository.addRewards(xpDelta = 15, coinsDelta = 5, unlockAchievement = "ach_first_goal")
                 _snackbarEvents.tryEmit("الگوی «${template.titleFa}» به اهداف شما اضافه شد (+۱۵ XP)")
                 onAdded()
@@ -348,23 +375,45 @@ class GoalsViewModel(
         progress: Int,
         targetDateLabel: String,
         milestones: List<String>,
+        customTags: List<String>,
+        colorHex: String,
         onSuccess: () -> Unit
     ) {
         if (_isSaving.value) return
         viewModelScope.launch {
             _isSaving.value = true
             val result = if (editingGoal == null) {
-                repository.addGoal(title, description, category, priority, progress, targetDateLabel, milestones)
+                repository.addGoal(
+                    title = title,
+                    description = description,
+                    category = category,
+                    priority = priority,
+                    progress = progress,
+                    targetDateLabel = targetDateLabel,
+                    milestones = milestones,
+                    customTags = customTags,
+                    colorHex = colorHex
+                )
             } else {
                 repository.updateGoalDetails(
-                    editingGoal.id, title, description, category, priority,
-                    progress, targetDateLabel, milestones, editingGoal.completedMilestones
+                    goalId = editingGoal.id,
+                    title = title,
+                    description = description,
+                    category = category,
+                    priority = priority,
+                    progress = progress,
+                    targetDateLabel = targetDateLabel,
+                    milestones = milestones,
+                    existingCompletedMilestones = editingGoal.completedMilestones,
+                    customTags = customTags,
+                    colorHex = colorHex
                 )
             }
             _isSaving.value = false
             result.onSuccess {
                 playSfx(SoundEvent.START)
                 if (editingGoal == null) {
+                    recordActivityTick(1)
                     settingsRepository.addRewards(xpDelta = 20, coinsDelta = 10, unlockAchievement = "ach_first_goal")
                 }
                 _snackbarEvents.tryEmit(
@@ -384,6 +433,7 @@ class GoalsViewModel(
                 .onSuccess {
                     if (!goal.completed) {
                         playSfx(SoundEvent.GOAL_COMPLETE)
+                        recordActivityTick(2)
                         val leveledUp = settingsRepository.addRewards(
                             coinsDelta = 25,
                             xpDelta = 60,
@@ -413,6 +463,7 @@ class GoalsViewModel(
                 .onSuccess {
                     if (!wasCompleted) {
                         playSfx(SoundEvent.MILESTONE_DONE)
+                        recordActivityTick(1)
                         settingsRepository.addRewards(coinsDelta = 5, xpDelta = 15)
                     } else {
                         playSfx(SoundEvent.CLICK)
@@ -420,6 +471,31 @@ class GoalsViewModel(
                 }
                 .onFailure { err ->
                     _snackbarEvents.tryEmit(err.localizedMessage ?: "خطا در به‌روزرسانی زیرمرحله")
+                }
+        }
+    }
+
+    fun addMilestoneToGoal(goal: Goal, milestoneTitle: String) {
+        viewModelScope.launch {
+            repository.addMilestoneToGoal(goal, milestoneTitle)
+                .onSuccess {
+                    playSfx(SoundEvent.CLICK)
+                    _snackbarEvents.tryEmit("زیرمرحله جدید اضافه شد")
+                }
+                .onFailure { err ->
+                    _snackbarEvents.tryEmit(err.localizedMessage ?: "خطا در افزودن زیرمرحله")
+                }
+        }
+    }
+
+    fun removeMilestoneFromGoal(goal: Goal, milestoneTitle: String) {
+        viewModelScope.launch {
+            repository.removeMilestoneFromGoal(goal, milestoneTitle)
+                .onSuccess {
+                    playSfx(SoundEvent.CLICK)
+                }
+                .onFailure { err ->
+                    _snackbarEvents.tryEmit(err.localizedMessage ?: "خطا در حذف زیرمرحله")
                 }
         }
     }
@@ -484,6 +560,7 @@ class GoalsViewModel(
                 return@launch
             }
             playSfx(SoundEvent.GOAL_COMPLETE)
+            recordActivityTick(1)
             val leveledUp = settingsRepository.addRewards(
                 coinsDelta = 20,
                 coffeeDelta = -1,

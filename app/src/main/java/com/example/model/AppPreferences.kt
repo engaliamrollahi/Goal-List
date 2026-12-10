@@ -260,7 +260,10 @@ data class FullUserPreferences(
     val ttsAccent: TtsAccent = TtsAccent.PERSIAN,
     val ttsGender: TtsVoiceGender = TtsVoiceGender.FEMALE,
     val ttsSpeed: Float = 1.0f,
-    val ttsPauseBetweenLines: Boolean = true
+    val ttsPauseBetweenLines: Boolean = true,
+    // Version 2 Statistics & Color Coding controls
+    val showCategoryColorCoding: Boolean = true,
+    val showStreakWidget: Boolean = true
 )
 
 data class EconomyState(
@@ -275,7 +278,10 @@ data class EconomyState(
     val unlockedAchievements: Set<String> = emptySet(),
     val totalFocusMinutes: Int = 0,
     val totalFocusSessions: Int = 0,
+    val currentStreakDays: Int = 1,
     val bestStreakDays: Int = 1,
+    val lastActiveDate: String = "",
+    val dailyActivityMap: Map<String, Int> = emptyMap(),
     val selectedHeroId: String = "hero_atlas",
     val customAvatarPath: String = "",
     val shamsiBirthYear: Int = 1375,

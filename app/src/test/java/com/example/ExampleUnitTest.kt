@@ -2,12 +2,14 @@ package com.example
 
 import com.example.model.AppLanguageTone
 import com.example.model.EconomyState
+import com.example.model.Goal
+import com.example.model.GoalCategory
 import com.example.util.LocalizationHelper
 import org.junit.Assert.*
 import org.junit.Test
 
 /**
- * Local JVM unit tests for core v1.5 logic.
+ * Local JVM unit tests for core Version 2 logic.
  */
 class ExampleUnitTest {
     @Test
@@ -32,6 +34,7 @@ class ExampleUnitTest {
             "Your Success Path",
             LocalizationHelper.heroTitleByTone(AppLanguageTone.ENGLISH, "")
         )
+        assertEquals(14, LocalizationHelper.recentDateKeys(14).size)
     }
 
     @Test
@@ -44,5 +47,20 @@ class ExampleUnitTest {
 
         val fullCoffee = EconomyState(coffee = 10)
         assertEquals(0, fullCoffee.coffeeRecoveryMinutesForNextUnit)
+    }
+
+    @Test
+    fun goal_supportsCategoriesAndCustomTagsFallback() {
+        val goal = Goal(
+            title = "پس‌انداز ماهانه",
+            category = GoalCategory.FINANCE.name,
+            customTags = listOf("مالی", "ماهانه"),
+            milestones = listOf("تعیین بودجه", "افتتاح حساب"),
+            completedMilestones = listOf("تعیین بودجه")
+        )
+        assertEquals(GoalCategory.FINANCE, goal.categoryEnum())
+        assertEquals("Financial", goal.categoryEnum().englishLabel)
+        assertEquals(listOf("مالی", "ماهانه"), goal.customTags)
+        assertEquals(GoalCategory.FINANCE.accentColor, goal.resolvedAccentColor())
     }
 }

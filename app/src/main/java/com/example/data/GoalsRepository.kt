@@ -39,6 +39,17 @@ class GoalsRepository(
     private fun currentSignedInUid(): String? =
         auth.currentUser?.uid?.takeIf { it.isNotBlank() }
 
+    private fun sanitizeTags(tags: List<String>): List<String> = tags
+        .map { it.trim().removePrefix("#").take(24) }
+        .filter { it.isNotEmpty() }
+        .distinct()
+        .take(8)
+
+    private fun sanitizeColorHex(colorHex: String): String {
+        val clean = colorHex.trim().take(16)
+        return if (clean.matches(Regex("^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$"))) clean else ""
+    }
+
     fun observeGoals(userId: String): Flow<List<Goal>> = flow {
         if (userId.isBlank()) {
             emitAll(
@@ -102,6 +113,8 @@ class GoalsRepository(
                     .filter { it in milestones }
                     .distinct()
                     .take(12)
+                val customTags = sanitizeTags(LocalGoalEntity.decodeStringList(entity.customTagsJson))
+                val colorHex = sanitizeColorHex(entity.colorHex)
                 val clampedProgress = entity.progress.coerceIn(0L, 100L)
                 val payload = mapOf(
                     "userId" to userId,
@@ -114,6 +127,8 @@ class GoalsRepository(
                     "targetDateLabel" to entity.targetDateLabel.trim().take(40),
                     "milestones" to milestones,
                     "completedMilestones" to completedMilestones,
+                    "customTags" to customTags,
+                    "colorHex" to colorHex,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -137,7 +152,9 @@ class GoalsRepository(
         priority: GoalPriority,
         progress: Int,
         targetDateLabel: String,
-        milestones: List<String>
+        milestones: List<String>,
+        customTags: List<String> = emptyList(),
+        colorHex: String = ""
     ): Result<Unit> {
         val uid = currentSignedInUid()
         var docPath = "users/${uid ?: "local"}/goals"
@@ -151,6 +168,8 @@ class GoalsRepository(
                 .filter { it.isNotEmpty() }
                 .distinct()
                 .take(12)
+            val cleanTags = sanitizeTags(customTags)
+            val cleanColor = sanitizeColorHex(colorHex)
             val clampedProgress = progress.coerceIn(0, 100)
             val isDone = clampedProgress == 100
             val initialCompletedMilestones = if (isDone) cleanMilestones else emptyList()
@@ -168,6 +187,8 @@ class GoalsRepository(
                         targetDateLabel = cleanTargetDate,
                         milestonesJson = LocalGoalEntity.encodeStringList(cleanMilestones),
                         completedMilestonesJson = LocalGoalEntity.encodeStringList(initialCompletedMilestones),
+                        customTagsJson = LocalGoalEntity.encodeStringList(cleanTags),
+                        colorHex = cleanColor,
                         createdAtMillis = now,
                         updatedAtMillis = now
                     )
@@ -189,6 +210,8 @@ class GoalsRepository(
                 "targetDateLabel" to cleanTargetDate,
                 "milestones" to cleanMilestones,
                 "completedMilestones" to initialCompletedMilestones,
+                "customTags" to cleanTags,
+                "colorHex" to cleanColor,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -213,7 +236,9 @@ class GoalsRepository(
         progress: Int,
         targetDateLabel: String,
         milestones: List<String>,
-        existingCompletedMilestones: List<String>
+        existingCompletedMilestones: List<String>,
+        customTags: List<String> = emptyList(),
+        colorHex: String = ""
     ): Result<Unit> {
         val uid = currentSignedInUid()
         var docPath = "users/${uid ?: "local"}/goals/$goalId"
@@ -228,6 +253,8 @@ class GoalsRepository(
                 .filter { it.isNotEmpty() }
                 .distinct()
                 .take(12)
+            val cleanTags = sanitizeTags(customTags)
+            val cleanColor = sanitizeColorHex(colorHex)
 
             val preservedCompleted = existingCompletedMilestones
                 .filter { it in cleanMilestones }
@@ -256,6 +283,8 @@ class GoalsRepository(
                         targetDateLabel = cleanTargetDate,
                         milestonesJson = LocalGoalEntity.encodeStringList(cleanMilestones),
                         completedMilestonesJson = LocalGoalEntity.encodeStringList(preservedCompleted),
+                        customTagsJson = LocalGoalEntity.encodeStringList(cleanTags),
+                        colorHex = cleanColor,
                         createdAtMillis = existing?.createdAtMillis ?: now,
                         updatedAtMillis = now
                     )
@@ -277,6 +306,8 @@ class GoalsRepository(
                     "targetDateLabel" to cleanTargetDate,
                     "milestones" to cleanMilestones,
                     "completedMilestones" to preservedCompleted,
+                    "customTags" to cleanTags,
+                    "colorHex" to cleanColor,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -379,6 +410,78 @@ class GoalsRepository(
                     "completed" to newCompleted,
                     "progress" to newProgress,
                     "completedMilestones" to cleanCompleted,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (uid != null) {
+                handleFirestoreError(e, OperationType.UPDATE, docPath)
+            }
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addMilestoneToGoal(goal: Goal, milestoneTitle: String): Result<Unit> {
+        val cleanStep = milestoneTitle.trim().take(80)
+        if (cleanStep.isEmpty() || cleanStep in goal.milestones || goal.milestones.size >= 12) {
+            return Result.success(Unit)
+        }
+        val updatedMilestones = (goal.milestones + cleanStep).take(12)
+        val cleanCompleted = goal.completedMilestones.filter { it in updatedMilestones }.distinct().take(12)
+        val newProgress = ((cleanCompleted.size.toFloat() / updatedMilestones.size) * 100f).toLong().coerceIn(0L, 100L)
+        val newCompleted = newProgress == 100L
+        return persistMilestoneListChange(goal.id, updatedMilestones, cleanCompleted, newProgress, newCompleted)
+    }
+
+    suspend fun removeMilestoneFromGoal(goal: Goal, milestoneTitle: String): Result<Unit> {
+        val updatedMilestones = goal.milestones.filterNot { it == milestoneTitle }.take(12)
+        val cleanCompleted = goal.completedMilestones.filter { it in updatedMilestones }.distinct().take(12)
+        val newProgress = if (updatedMilestones.isNotEmpty()) {
+            ((cleanCompleted.size.toFloat() / updatedMilestones.size) * 100f).toLong().coerceIn(0L, 100L)
+        } else {
+            0L
+        }
+        val newCompleted = updatedMilestones.isNotEmpty() && newProgress == 100L
+        return persistMilestoneListChange(goal.id, updatedMilestones, cleanCompleted, newProgress, newCompleted)
+    }
+
+    private suspend fun persistMilestoneListChange(
+        goalId: String,
+        milestones: List<String>,
+        completedMilestones: List<String>,
+        progress: Long,
+        completed: Boolean
+    ): Result<Unit> {
+        val uid = currentSignedInUid()
+        var docPath = "users/${uid ?: "local"}/goals/$goalId"
+        return try {
+            require(goalId.isNotBlank()) { "شناسه هدف نامعتبر است." }
+            if (uid == null) {
+                val existing = localDao.getById(goalId)
+                if (existing != null) {
+                    localDao.upsert(
+                        existing.copy(
+                            completed = completed,
+                            progress = progress,
+                            milestonesJson = LocalGoalEntity.encodeStringList(milestones),
+                            completedMilestonesJson = LocalGoalEntity.encodeStringList(completedMilestones),
+                            updatedAtMillis = System.currentTimeMillis()
+                        )
+                    )
+                }
+                return Result.success(Unit)
+            }
+            val docRef = db.collection("users").document(uid).collection("goals").document(goalId)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "milestones" to milestones,
+                    "completedMilestones" to completedMilestones,
+                    "progress" to progress,
+                    "completed" to completed,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()

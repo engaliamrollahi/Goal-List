@@ -135,6 +135,7 @@ fun SettingsScreen(
                     Text("استودیو تنظیمات و شخصی‌سازی", style = MaterialTheme.typography.titleLarge, color = palette.contentColor)
                     Spacer(modifier = Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StatusChipPill("نسخه: ${BuildConfig.VERSION_NAME} (ساخت ${BuildConfig.VERSION_CODE})")
                         StatusChipPill("پالت: ${preferences.colorPalette.persianLabel}")
                         StatusChipPill("کادر: ${preferences.cardStyle.persianLabel}")
                         StatusChipPill("محیط: ${preferences.weatherEnvironment.persianLabel}")
@@ -268,6 +269,12 @@ fun SettingsScreen(
                         }
                         SettingsSwitchRow(stringResource(R.string.settings_show_banner), stringResource(R.string.settings_show_banner_desc), preferences.showMotivationalBanner) {
                             scope.launch { settingsRepository.setShowMotivationalBanner(it) }
+                        }
+                        SettingsSwitchRow("کدگذاری رنگی و نوار رنگ روی کارت‌ها", "نمایش نوار و برچسب رنگی هر دسته یا رنگ انتخابی روی کارت هدف", preferences.showCategoryColorCoding) {
+                            scope.launch { settingsRepository.setShowCategoryColorCoding(it) }
+                        }
+                        SettingsSwitchRow("نمایش نشانگر استریک در صفحه اهداف", "نمایش روزهای متوالی فعالیت در بنر بالای صفحه اهداف", preferences.showStreakWidget) {
+                            scope.launch { settingsRepository.setShowStreakWidget(it) }
                         }
 
                         Text(stringResource(R.string.settings_sort_label), style = MaterialTheme.typography.labelLarge, color = palette.accentColor)

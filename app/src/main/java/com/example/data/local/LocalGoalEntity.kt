@@ -22,6 +22,8 @@ data class LocalGoalEntity(
     val targetDateLabel: String = "",
     val milestonesJson: String = "[]",
     val completedMilestonesJson: String = "[]",
+    val customTagsJson: String = "[]",
+    val colorHex: String = "",
     val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis()
 ) {
@@ -37,6 +39,8 @@ data class LocalGoalEntity(
         targetDateLabel = targetDateLabel,
         milestones = decodeStringList(milestonesJson),
         completedMilestones = decodeStringList(completedMilestonesJson),
+        customTags = decodeStringList(customTagsJson),
+        colorHex = colorHex,
         createdAt = Timestamp(Date(createdAtMillis)),
         updatedAt = Timestamp(Date(updatedAtMillis))
     )

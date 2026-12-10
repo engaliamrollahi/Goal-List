@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -12,13 +16,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -27,6 +34,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +52,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -52,6 +62,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.model.Goal
 import com.example.model.GoalCategory
+import com.example.model.GoalColorPresets
 import com.example.model.GoalPriority
 import com.example.ui.AiPlanState
 import kotlin.math.roundToInt
@@ -72,7 +83,9 @@ fun GoalEditorDialog(
         priority: GoalPriority,
         progress: Int,
         targetDateLabel: String,
-        milestones: List<String>
+        milestones: List<String>,
+        customTags: List<String>,
+        colorHex: String
     ) -> Unit,
     onDelete: (() -> Unit)? = null
 ) {
@@ -81,6 +94,7 @@ fun GoalEditorDialog(
     var targetDate by remember(editingGoal?.id) { mutableStateOf(editingGoal?.targetDateLabel.orEmpty()) }
     var category by remember(editingGoal?.id) { mutableStateOf(editingGoal?.categoryEnum() ?: GoalCategory.PERSONAL) }
     var priority by remember(editingGoal?.id) { mutableStateOf(editingGoal?.priorityEnum() ?: GoalPriority.MEDIUM) }
+    var selectedColorHex by remember(editingGoal?.id) { mutableStateOf(editingGoal?.colorHex.orEmpty()) }
     var progressSlider by remember(editingGoal?.id) {
         mutableFloatStateOf((editingGoal?.progress ?: 0L).toFloat())
     }
@@ -89,7 +103,13 @@ fun GoalEditorDialog(
             addAll(editingGoal?.milestones.orEmpty())
         }
     }
+    val customTags = remember(editingGoal?.id) {
+        mutableStateListOf<String>().apply {
+            addAll(editingGoal?.customTags.orEmpty())
+        }
+    }
     var newMilestoneInput by remember { mutableStateOf("") }
+    var newTagInput by remember { mutableStateOf("") }
     var showTitleError by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
@@ -264,11 +284,118 @@ fun GoalEditorDialog(
                                 Icon(
                                     imageVector = item.icon,
                                     contentDescription = null,
+                                    tint = item.accentColor,
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
                             label = { Text(item.persianLabel) },
                             modifier = Modifier.testTag("editor_cat_${item.name.lowercase()}")
+                        )
+                    }
+                }
+
+                // Custom Color Coding Picker
+                Text(
+                    text = "کد رنگ اختصاصی کارت هدف:",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GoalColorPresets.swatches.forEach { swatch ->
+                        val isSelected = selectedColorHex.equals(swatch.hex, ignoreCase = true)
+                        val displayColor = if (swatch.hex.isEmpty()) category.accentColor else swatch.color
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(displayColor)
+                                .border(
+                                    width = if (isSelected) 3.dp else 1.dp,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Gray.copy(alpha = 0.45f),
+                                    shape = CircleShape
+                                )
+                                .clickable { selectedColorHex = swatch.hex }
+                                .testTag("editor_color_${swatch.hex.ifEmpty { "default" }}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = swatch.persianLabel,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Custom Tags Editor
+                Text(
+                    text = "برچسب‌های دلخواه (${customTags.size}/8):",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newTagInput,
+                        onValueChange = { if (it.length <= 24) newTagInput = it },
+                        placeholder = { Text("مثلاً: پروژه، روزانه، تمرکز…") },
+                        leadingIcon = { Icon(Icons.Rounded.LocalOffer, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("editor_tag_input")
+                    )
+                    Button(
+                        onClick = {
+                            val clean = newTagInput.trim().removePrefix("#").take(24)
+                            if (clean.isNotEmpty() && customTags.size < 8 && clean !in customTags) {
+                                customTags.add(clean)
+                                newTagInput = ""
+                            }
+                        },
+                        enabled = newTagInput.isNotBlank() && customTags.size < 8,
+                        modifier = Modifier.testTag("editor_add_tag_button")
+                    ) {
+                        Icon(imageVector = Icons.Rounded.Add, contentDescription = "افزودن برچسب")
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    customTags.forEach { tag ->
+                        InputChip(
+                            selected = true,
+                            onClick = { customTags.remove(tag) },
+                            label = { Text("#$tag") },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "حذف برچسب",
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            modifier = Modifier.testTag("editor_selected_tag_$tag")
+                        )
+                    }
+                    GoalColorPresets.suggestedTags.filter { it !in customTags }.take(6).forEach { sug ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                if (customTags.size < 8 && sug !in customTags) {
+                                    customTags.add(sug)
+                                }
+                            },
+                            label = { Text("+#$sug") }
                         )
                     }
                 }
@@ -411,7 +538,9 @@ fun GoalEditorDialog(
                                     priority,
                                     progressSlider.roundToInt(),
                                     targetDate,
-                                    milestones.toList()
+                                    milestones.toList(),
+                                    customTags.toList(),
+                                    selectedColorHex
                                 )
                             }
                         },

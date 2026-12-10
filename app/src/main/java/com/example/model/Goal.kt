@@ -29,24 +29,61 @@ data class Goal(
     val targetDateLabel: String = "",
     val milestones: List<String> = emptyList(),
     val completedMilestones: List<String> = emptyList(),
+    val customTags: List<String> = emptyList(),
+    val colorHex: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     fun categoryEnum(): GoalCategory = GoalCategory.safeFromName(category)
     fun priorityEnum(): GoalPriority = GoalPriority.safeFromName(priority)
+
+    fun resolvedAccentColor(): Color {
+        val hex = colorHex.trim()
+        if (hex.isNotEmpty()) {
+            val parsed = runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+            if (parsed != null) return parsed
+        }
+        return categoryEnum().accentColor
+    }
+}
+
+data class GoalColorSwatch(
+    val hex: String,
+    val persianLabel: String,
+    val englishLabel: String,
+    val color: Color
+)
+
+object GoalColorPresets {
+    val swatches: List<GoalColorSwatch> = listOf(
+        GoalColorSwatch("", "پیش‌فرض دسته", "Category Default", Color(0xFF64748B)),
+        GoalColorSwatch("#2563EB", "آبی رویال", "Royal Blue", Color(0xFF2563EB)),
+        GoalColorSwatch("#7C3AED", "بنفش حرفه‌ای", "Violet", Color(0xFF7C3AED)),
+        GoalColorSwatch("#059669", "سبز زمردی", "Emerald", Color(0xFF059669)),
+        GoalColorSwatch("#0D9488", "فیروزه‌ای مالی", "Teal", Color(0xFF0D9488)),
+        GoalColorSwatch("#D97706", "طلایی کهربایی", "Amber", Color(0xFFD97706)),
+        GoalColorSwatch("#DC2626", "قرمز انرژی", "Crimson", Color(0xFFDC2626)),
+        GoalColorSwatch("#DB2777", "سرخابی خلاق", "Pink", Color(0xFFDB2777)),
+        GoalColorSwatch("#0284C7", "آبی آسمانی", "Sky", Color(0xFF0284C7))
+    )
+
+    val suggestedTags: List<String> = listOf(
+        "روزانه", "هفتگی", "پروژه", "عادت", "فوری", "تناسب‌اندام", "سرمایه‌گذاری", "مهارت"
+    )
 }
 
 enum class GoalCategory(
     val persianLabel: String,
+    val englishLabel: String,
     val icon: ImageVector,
     val accentColor: Color
 ) {
-    PERSONAL("شخصی", Icons.Rounded.Person, Color(0xFF2563EB)),
-    CAREER("شغلی و تحصیلی", Icons.Rounded.Work, Color(0xFF7C3AED)),
-    HEALTH("سلامتی و ورزش", Icons.Rounded.Favorite, Color(0xFF059669)),
-    LEARNING("یادگیری و مهارت", Icons.Rounded.MenuBook, Color(0xFFD97706)),
-    FINANCE("مالی و پس‌انداز", Icons.Rounded.Savings, Color(0xFF0D9488)),
-    CREATIVE("خلاقیت و هنر", Icons.Rounded.AutoAwesome, Color(0xFFDB2777));
+    PERSONAL("شخصی", "Personal", Icons.Rounded.Person, Color(0xFF2563EB)),
+    CAREER("حرفه‌ای و شغلی", "Professional", Icons.Rounded.Work, Color(0xFF7C3AED)),
+    HEALTH("سلامتی و ورزش", "Health", Icons.Rounded.Favorite, Color(0xFF059669)),
+    FINANCE("مالی و پس‌انداز", "Financial", Icons.Rounded.Savings, Color(0xFF0D9488)),
+    LEARNING("یادگیری و مهارت", "Learning", Icons.Rounded.MenuBook, Color(0xFFD97706)),
+    CREATIVE("خلاقیت و هنر", "Creative", Icons.Rounded.AutoAwesome, Color(0xFFDB2777));
 
     companion object {
         fun safeFromName(raw: String?): GoalCategory =

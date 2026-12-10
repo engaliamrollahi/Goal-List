@@ -34,10 +34,10 @@ service cloud.firestore {
       return priority in ['HIGH', 'MEDIUM', 'LOW'];
     }
 
-    function isValidStringList(arr, maxLen) {
+    function isValidStringList(arr, maxLen, maxItemLen) {
       return arr is list &&
              arr.size() <= maxLen &&
-             (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= 80));
+             (arr.size() == 0 || (arr[0] is string && arr[0].size() >= 1 && arr[0].size() <= maxItemLen));
     }
 
     function isValidGoal(data, userId) {
@@ -60,8 +60,10 @@ service cloud.firestore {
              data.progress <= 100 &&
              data.targetDateLabel is string &&
              data.targetDateLabel.size() <= 40 &&
-             isValidStringList(data.milestones, 12) &&
-             isValidStringList(data.completedMilestones, 12) &&
+             isValidStringList(data.milestones, 12, 80) &&
+             isValidStringList(data.completedMilestones, 12, 80) &&
+             (!('customTags' in data) || isValidStringList(data.customTags, 8, 24)) &&
+             (!('colorHex' in data) || (data.colorHex is string && data.colorHex.size() <= 16)) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -72,6 +74,7 @@ service cloud.firestore {
       return incoming().diff(existing()).affectedKeys().hasOnly([
         'completed',
         'progress',
+        'milestones',
         'completedMilestones',
         'updatedAt'
       ]);
@@ -88,6 +91,8 @@ service cloud.firestore {
         'targetDateLabel',
         'milestones',
         'completedMilestones',
+        'customTags',
+        'colorHex',
         'updatedAt'
       ]);
     }
@@ -123,6 +128,8 @@ service cloud.firestore {
                          'targetDateLabel',
                          'milestones',
                          'completedMilestones',
+                         'customTags',
+                         'colorHex',
                          'createdAt',
                          'updatedAt'
                        ]) &&
