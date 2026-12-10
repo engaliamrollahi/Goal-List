@@ -3,21 +3,26 @@ package com.example.ui
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.audio.SoundEffectsEngine
+import com.example.audio.SoundEvent
 import com.example.data.AiGoalRepository
 import com.example.data.CoachTurn
 import com.example.data.GoalsRepository
 import com.example.data.SettingsRepository
 import com.example.data.SuggestedGoalPlan
+import com.example.model.EconomyState
+import com.example.model.FullUserPreferences
 import com.example.model.Goal
 import com.example.model.GoalCategory
 import com.example.model.GoalPriority
 import com.example.model.GoalSortOrder
-import com.example.model.ThemeMode
-import com.example.model.UserPreferences
+import com.example.ui.screens.GoalTemplateItem
+import com.example.util.LocalizationHelper
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -51,10 +56,10 @@ sealed interface CoachStreamState {
     data class Error(val message: String) : CoachStreamState
 }
 
-enum class GoalStatusFilter(val persianLabel: String) {
-    ALL("همه"),
-    ACTIVE("در حال انجام"),
-    COMPLETED("تکمیل‌شده")
+enum class GoalStatusFilter(val persianLabel: String, val englishLabel: String) {
+    ALL("همه", "All"),
+    ACTIVE("در حال انجام", "Active"),
+    COMPLETED("تکمیل‌شده", "Done")
 }
 
 data class GoalsFilterState(
@@ -65,7 +70,7 @@ data class GoalsFilterState(
 
 class GoalsViewModel(
     private val repository: GoalsRepository,
-    private val settingsRepository: SettingsRepository,
+    val settingsRepository: SettingsRepository,
     private val aiRepository: AiGoalRepository,
     private val currentUserId: String
 ) : ViewModel() {
@@ -75,8 +80,11 @@ class GoalsViewModel(
     private val _filterState = MutableStateFlow(GoalsFilterState())
     val filterState: StateFlow<GoalsFilterState> = _filterState.asStateFlow()
 
-    private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 6)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
+
+    private val _celebrationEvent = MutableStateFlow(false)
+    val celebrationEvent: StateFlow<Boolean> = _celebrationEvent.asStateFlow()
 
     private val _isSaving = MutableStateFlow(false)
     val isSaving: StateFlow<Boolean> = _isSaving.asStateFlow()
@@ -90,14 +98,24 @@ class GoalsViewModel(
     private val _coachStreamState = MutableStateFlow<CoachStreamState>(CoachStreamState.Idle)
     val coachStreamState: StateFlow<CoachStreamState> = _coachStreamState.asStateFlow()
 
-    val preferences: StateFlow<UserPreferences> = settingsRepository.preferencesFlow
+    val preferences: StateFlow<FullUserPreferences> = settingsRepository.fullPreferencesFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = UserPreferences()
+            initialValue = FullUserPreferences()
+        )
+
+    val economyState: StateFlow<EconomyState> = settingsRepository.economyFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = EconomyState()
         )
 
     init {
+        viewModelScope.launch {
+            settingsRepository.syncCoffeeRecovery(System.currentTimeMillis())
+        }
         if (currentUserId.isNotBlank()) {
             viewModelScope.launch {
                 repository.syncLocalGoalsToCloud(currentUserId)
@@ -143,9 +161,7 @@ class GoalsViewModel(
             is UiState.Success -> {
                 val filtered = state.data
                     .filter { goal ->
-                        if (!prefs.showCompletedGoals && goal.completed) {
-                            return@filter false
-                        }
+                        if (!prefs.showCompletedGoals && goal.completed) return@filter false
                         val matchesStatus = when (filter.statusFilter) {
                             GoalStatusFilter.ALL -> true
                             GoalStatusFilter.ACTIVE -> !goal.completed
@@ -187,17 +203,32 @@ class GoalsViewModel(
         initialValue = UiState.Loading
     )
 
+    fun playSfx(event: SoundEvent) {
+        val prefs = preferences.value
+        SoundEffectsEngine.playEvent(event, prefs.soundEnabled, prefs.sfxVolume, prefs.sfxPack)
+    }
+
+    private fun triggerCelebration() {
+        viewModelScope.launch {
+            _celebrationEvent.value = true
+            delay(2300L)
+            _celebrationEvent.value = false
+        }
+    }
+
     fun updateSearchQuery(query: String) {
         _filterState.value = _filterState.value.copy(searchQuery = query)
     }
 
     fun selectCategory(category: GoalCategory?) {
+        playSfx(SoundEvent.CLICK)
         _filterState.value = _filterState.value.copy(
             selectedCategory = if (_filterState.value.selectedCategory == category) null else category
         )
     }
 
     fun selectStatusFilter(status: GoalStatusFilter) {
+        playSfx(SoundEvent.CLICK)
         _filterState.value = _filterState.value.copy(statusFilter = status)
     }
 
@@ -210,15 +241,18 @@ class GoalsViewModel(
             _aiPlanState.value = AiPlanState.Error("ابتدا عنوان هدف را بنویسید تا هوش مصنوعی زیرمراحل را پیشنهاد دهد.")
             return
         }
+        playSfx(SoundEvent.START)
         viewModelScope.launch {
             _aiPlanState.value = AiPlanState.Loading
             try {
                 val plan = aiRepository.generateGoalPlan(
                     title = title,
                     description = description,
-                    category = category
+                    category = category,
+                    prefs = preferences.value
                 )
                 _aiPlanState.value = AiPlanState.Success(plan)
+                settingsRepository.addRewards(xpDelta = 15, unlockAchievement = "ach_ai_planner")
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "AI goal plan generation timed out", e)
                 _aiPlanState.value = AiPlanState.Error("زمان پاسخگویی هوش مصنوعی به پایان رسید. لطفاً دوباره تلاش کنید.")
@@ -226,9 +260,7 @@ class GoalsViewModel(
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "AI goal plan generation failed", e)
-                _aiPlanState.value = AiPlanState.Error(
-                    e.localizedMessage ?: "خطا در دریافت پیشنهاد از Gemini."
-                )
+                _aiPlanState.value = AiPlanState.Error(e.localizedMessage ?: "خطا در دریافت پیشنهاد از هوش مصنوعی.")
             }
         }
     }
@@ -252,9 +284,7 @@ class GoalsViewModel(
         if (clean.isEmpty()) return
         if (_coachStreamState.value is CoachStreamState.Loading ||
             _coachStreamState.value is CoachStreamState.Streaming
-        ) {
-            return
-        }
+        ) return
 
         val previousHistory = _coachMessages.value
         val goals = (allGoalsState.value as? UiState.Success)?.data.orEmpty()
@@ -267,24 +297,18 @@ class GoalsViewModel(
                     history = previousHistory,
                     userPrompt = clean,
                     goalsContext = goals,
-                    onStreamingText = { partial ->
-                        _coachStreamState.value = CoachStreamState.Streaming(partial)
-                    }
+                    prefs = preferences.value,
+                    onStreamingText = { partial -> _coachStreamState.value = CoachStreamState.Streaming(partial) }
                 )
                 _coachMessages.value = _coachMessages.value + CoachTurn(isUser = false, text = fullReply)
                 _coachStreamState.value = CoachStreamState.Idle
+                settingsRepository.addRewards(xpDelta = 10, unlockAchievement = "ach_coach_chat")
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "AI coach streaming timed out", e)
-                _coachStreamState.value = CoachStreamState.Error(
-                    "زمان پاسخگویی مربی هوشمند به پایان رسید. لطفاً دوباره تلاش کنید."
-                )
+                _coachStreamState.value = CoachStreamState.Error("زمان پاسخگویی مربی هوشمند به پایان رسید. لطفاً دوباره تلاش کنید.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "AI coach streaming failed", e)
-                _coachStreamState.value = CoachStreamState.Error(
-                    e.localizedMessage ?: "ارتباط با مربی هوشمند Gemini برقرار نشد."
-                )
+                _coachStreamState.value = CoachStreamState.Error(e.localizedMessage ?: "ارتباط با مربی هوشمند برقرار نشد.")
             }
         }
     }
@@ -292,6 +316,27 @@ class GoalsViewModel(
     fun clearCoachChat() {
         _coachMessages.value = emptyList()
         _coachStreamState.value = CoachStreamState.Idle
+    }
+
+    fun addGoalFromTemplate(template: GoalTemplateItem, onAdded: () -> Unit = {}) {
+        viewModelScope.launch {
+            repository.addGoal(
+                title = template.titleFa,
+                description = template.description,
+                category = template.category,
+                priority = template.priority,
+                progress = 0,
+                targetDateLabel = template.targetDateLabel,
+                milestones = template.milestones
+            ).onSuccess {
+                playSfx(SoundEvent.START)
+                settingsRepository.addRewards(xpDelta = 15, coinsDelta = 5, unlockAchievement = "ach_first_goal")
+                _snackbarEvents.tryEmit("الگوی «${template.titleFa}» به اهداف شما اضافه شد (+۱۵ XP)")
+                onAdded()
+            }.onFailure { err ->
+                _snackbarEvents.tryEmit(err.localizedMessage ?: "خطا در افزودن الگو")
+            }
+        }
     }
 
     fun saveGoal(
@@ -309,32 +354,21 @@ class GoalsViewModel(
         viewModelScope.launch {
             _isSaving.value = true
             val result = if (editingGoal == null) {
-                repository.addGoal(
-                    title = title,
-                    description = description,
-                    category = category,
-                    priority = priority,
-                    progress = progress,
-                    targetDateLabel = targetDateLabel,
-                    milestones = milestones
-                )
+                repository.addGoal(title, description, category, priority, progress, targetDateLabel, milestones)
             } else {
                 repository.updateGoalDetails(
-                    goalId = editingGoal.id,
-                    title = title,
-                    description = description,
-                    category = category,
-                    priority = priority,
-                    progress = progress,
-                    targetDateLabel = targetDateLabel,
-                    milestones = milestones,
-                    existingCompletedMilestones = editingGoal.completedMilestones
+                    editingGoal.id, title, description, category, priority,
+                    progress, targetDateLabel, milestones, editingGoal.completedMilestones
                 )
             }
             _isSaving.value = false
             result.onSuccess {
+                playSfx(SoundEvent.START)
+                if (editingGoal == null) {
+                    settingsRepository.addRewards(xpDelta = 20, coinsDelta = 10, unlockAchievement = "ach_first_goal")
+                }
                 _snackbarEvents.tryEmit(
-                    if (editingGoal == null) "هدف جدید با موفقیت ثبت شد"
+                    if (editingGoal == null) "هدف جدید ثبت شد (+۲۰ XP و +۱۰ سکه)"
                     else "تغییرات هدف ذخیره شد"
                 )
                 onSuccess()
@@ -349,7 +383,21 @@ class GoalsViewModel(
             repository.toggleGoalCompletion(goal)
                 .onSuccess {
                     if (!goal.completed) {
-                        _snackbarEvents.tryEmit("آفرین! هدف «${goal.title}» تکمیل شد")
+                        playSfx(SoundEvent.GOAL_COMPLETE)
+                        val leveledUp = settingsRepository.addRewards(
+                            coinsDelta = 25,
+                            xpDelta = 60,
+                            unlockAchievement = "ach_first_complete"
+                        )
+                        triggerCelebration()
+                        if (leveledUp) {
+                            playSfx(SoundEvent.LEVEL_UP)
+                            _snackbarEvents.tryEmit("تبریک لول‌آپ! سطح بالاتر رفتید و قهوه به ۱۰ پر شد!")
+                        } else {
+                            _snackbarEvents.tryEmit("آفرین! هدف «${goal.title}» تکمیل شد (+۲۵ سکه، +۶۰ XP)")
+                        }
+                    } else {
+                        playSfx(SoundEvent.CLICK)
                     }
                 }
                 .onFailure { err ->
@@ -360,7 +408,16 @@ class GoalsViewModel(
 
     fun toggleMilestone(goal: Goal, milestoneTitle: String) {
         viewModelScope.launch {
+            val wasCompleted = milestoneTitle in goal.completedMilestones
             repository.toggleMilestone(goal, milestoneTitle)
+                .onSuccess {
+                    if (!wasCompleted) {
+                        playSfx(SoundEvent.MILESTONE_DONE)
+                        settingsRepository.addRewards(coinsDelta = 5, xpDelta = 15)
+                    } else {
+                        playSfx(SoundEvent.CLICK)
+                    }
+                }
                 .onFailure { err ->
                     _snackbarEvents.tryEmit(err.localizedMessage ?: "خطا در به‌روزرسانی زیرمرحله")
                 }
@@ -371,6 +428,7 @@ class GoalsViewModel(
         viewModelScope.launch {
             repository.deleteGoal(goal.id)
                 .onSuccess {
+                    playSfx(SoundEvent.CLICK)
                     _snackbarEvents.tryEmit("هدف «${goal.title}» حذف شد")
                 }
                 .onFailure { err ->
@@ -379,21 +437,71 @@ class GoalsViewModel(
         }
     }
 
-    fun updateThemeMode(mode: ThemeMode) {
-        viewModelScope.launch { settingsRepository.setThemeMode(mode) }
+    // Economy Actions
+    fun claimDailyPack(packId: String, rewardCoins: Int) {
+        viewModelScope.launch {
+            val claimed = settingsRepository.claimDailyPack(LocalizationHelper.todayKey(), packId, rewardCoins)
+            if (claimed) {
+                playSfx(SoundEvent.COIN)
+                _snackbarEvents.tryEmit("+$rewardCoins سکه طلا دریافت شد!")
+            }
+        }
     }
 
-    fun updateShowCompletedGoals(show: Boolean) {
-        viewModelScope.launch { settingsRepository.setShowCompletedGoals(show) }
+    fun watchFocusBoostVideo() {
+        viewModelScope.launch {
+            playSfx(SoundEvent.COIN)
+            settingsRepository.addRewards(coinsDelta = 30, xpDelta = 10)
+            _snackbarEvents.tryEmit("جایزه انگیزشی دریافت شد: +۳۰ سکه و +۱۰ XP")
+        }
     }
 
-    fun updateShowMotivationalBanner(show: Boolean) {
-        viewModelScope.launch { settingsRepository.setShowMotivationalBanner(show) }
+    fun buyHearts(amount: Int, cost: Int) {
+        viewModelScope.launch {
+            if (economyState.value.coins >= cost) {
+                playSfx(SoundEvent.COIN)
+                settingsRepository.addRewards(coinsDelta = -cost, heartsDelta = amount)
+                _snackbarEvents.tryEmit("+$amount قلب قرمز اضافه شد")
+            }
+        }
     }
 
-    fun updateSortOrder(order: GoalSortOrder) {
-        viewModelScope.launch { settingsRepository.setSortOrder(order) }
+    fun buyCoffee(amount: Int, cost: Int) {
+        viewModelScope.launch {
+            if (economyState.value.coins >= cost) {
+                playSfx(SoundEvent.COIN)
+                settingsRepository.addRewards(coinsDelta = -cost, coffeeDelta = amount)
+                _snackbarEvents.tryEmit("+$amount انرژی قهوه اضافه شد")
+            }
+        }
     }
+
+    fun completeTurboFocusRound() {
+        viewModelScope.launch {
+            val econ = economyState.value
+            if (econ.coffee <= 0) {
+                _snackbarEvents.tryEmit("انرژی قهوه کافی نیست! از نوار بالا قهوه شارژ کنید.")
+                return@launch
+            }
+            playSfx(SoundEvent.GOAL_COMPLETE)
+            val leveledUp = settingsRepository.addRewards(
+                coinsDelta = 20,
+                coffeeDelta = -1,
+                xpDelta = 40,
+                focusMinutesDelta = 1,
+                focusSessionIncrement = 1,
+                unlockAchievement = "ach_turbo_focus"
+            )
+            triggerCelebration()
+            if (leveledUp) {
+                playSfx(SoundEvent.LEVEL_UP)
+            }
+            _snackbarEvents.tryEmit("دور تمرکز ۶۰ ثانیه‌ای تکمیل شد! +۲۰ سکه و +۴۰ XP")
+        }
+    }
+
+    suspend fun askAiSinglePrompt(prompt: String): String =
+        aiRepository.askSinglePrompt(prompt, preferences.value)
 
     private companion object {
         const val TAG = "GoalsViewModel"

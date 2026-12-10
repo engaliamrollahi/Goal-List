@@ -28,21 +28,24 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -50,11 +53,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,29 +79,38 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.AppLanguageTone
 import com.example.model.Goal
 import com.example.model.GoalCategory
 import com.example.model.GoalPriority
 import com.example.ui.GoalStatusFilter
 import com.example.ui.GoalsFilterState
 import com.example.ui.UiState
+import com.example.ui.components.Beveled3DCard
+import com.example.ui.components.Beveled3DPillButton
+import com.example.ui.theme.LocalAppPreferences
 import com.example.ui.theme.PriorityHighBg
 import com.example.ui.theme.PriorityHighRed
 import com.example.ui.theme.PriorityLowBg
 import com.example.ui.theme.PriorityLowBlue
 import com.example.ui.theme.PriorityMediumAmber
 import com.example.ui.theme.PriorityMediumBg
+import com.example.util.LocalizationHelper
+import kotlinx.coroutines.delay
 
 @Composable
 fun GoalsScreen(
     allGoalsState: UiState<List<Goal>>,
     filteredGoalsState: UiState<List<Goal>>,
     filterState: GoalsFilterState,
+    nickname: String?,
     showMotivationalBanner: Boolean,
     onSearchChange: (String) -> Unit,
     onSelectCategory: (GoalCategory?) -> Unit,
     onSelectStatus: (GoalStatusFilter) -> Unit,
     onOpenAiCoach: () -> Unit,
+    onSpeakSummary: (String) -> Unit,
+    onCompleteTurboFocus: () -> Unit,
     onAddGoalClick: () -> Unit,
     onEditGoalClick: (Goal) -> Unit,
     onToggleGoalComplete: (Goal) -> Unit,
@@ -103,13 +118,31 @@ fun GoalsScreen(
     onDeleteGoal: (Goal) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val prefs = LocalAppPreferences.current
+    val usePersian = prefs.usePersianDigits
+    val isEnglish = prefs.languageTone == AppLanguageTone.ENGLISH
+
     val allGoals = (allGoalsState as? UiState.Success)?.data.orEmpty()
     val totalCount = allGoals.size
     val completedCount = allGoals.count { it.completed }
-    val averageProgress = if (allGoals.isEmpty()) {
-        0
-    } else {
-        (allGoals.sumOf { it.progress.toInt() } / allGoals.size).coerceIn(0, 100)
+    val averageProgress = if (allGoals.isEmpty()) 0 else (allGoals.sumOf { it.progress.toInt() } / allGoals.size).coerceIn(0, 100)
+
+    var turboRunning by remember { mutableStateOf(false) }
+    var turboSecondsLeft by remember { mutableIntStateOf(60) }
+    var focusTargetTitle by remember { mutableStateOf("") }
+
+    LaunchedEffect(turboRunning) {
+        if (turboRunning) {
+            turboSecondsLeft = 60
+            while (turboRunning && turboSecondsLeft > 0) {
+                delay(1000L)
+                turboSecondsLeft--
+            }
+            if (turboRunning && turboSecondsLeft == 0) {
+                turboRunning = false
+                onCompleteTurboFocus()
+            }
+        }
     }
 
     Box(
@@ -118,58 +151,199 @@ fun GoalsScreen(
     ) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 760.dp)
+                .widthIn(max = 780.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (showMotivationalBanner) {
                 item(key = "hero_banner") {
                     GoalsHeroSummaryCard(
                         totalCount = totalCount,
                         completedCount = completedCount,
-                        averageProgress = averageProgress
+                        averageProgress = averageProgress,
+                        nickname = nickname,
+                        onSpeakSummary = onSpeakSummary
                     )
                 }
             }
 
-            item(key = "ai_coach_launcher") {
-                FilledTonalButton(
-                    onClick = onOpenAiCoach,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("open_ai_coach_button"),
-                    shape = MaterialTheme.shapes.medium
+            // Interactive 3D Action Strip: AI Coach + 60-Second Turbo Focus + Random Goal Spinner
+            item(key = "quick_actions_row") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = stringResource(R.string.cd_open_ai_coach),
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.ai_coach_button),
-                        style = MaterialTheme.typography.titleSmall
-                    )
+                    Beveled3DPillButton(
+                        onClick = onOpenAiCoach,
+                        topColor = Color(0xFF1D4ED8),
+                        bottomColor = Color(0xFF1E3A8A),
+                        lipColor = Color(0xFF0B1437),
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .testTag("open_ai_coach_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = stringResource(R.string.cd_open_ai_coach),
+                                tint = Color(0xFFFCD34D),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isEnglish) "Gemini Coach" else "مربی هوشمند",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Beveled3DPillButton(
+                        onClick = {
+                            if (turboRunning) {
+                                turboRunning = false
+                            } else {
+                                val activeGoals = allGoals.filter { !it.completed }
+                                focusTargetTitle = activeGoals.randomOrNull()?.title
+                                    ?: if (isEnglish) "60s Deep Focus" else "تمرکز ۶۰ ثانیه‌ای"
+                                turboRunning = true
+                            }
+                        },
+                        topColor = if (turboRunning) Color(0xFFDC2626) else Color(0xFFD97706),
+                        bottomColor = if (turboRunning) Color(0xFF991B1B) else Color(0xFF92400E),
+                        lipColor = Color(0xFF451A03),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("turbo_focus_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = if (turboRunning) Icons.Rounded.Stop else Icons.Rounded.Bolt,
+                                contentDescription = "تمرکز توربو",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (turboRunning) {
+                                    "${LocalizationHelper.formatNumber(turboSecondsLeft, usePersian)}s"
+                                } else {
+                                    if (isEnglish) "Turbo 60s" else "توربو ۶۰ث"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Beveled3DPillButton(
+                        onClick = {
+                            val activeGoals = allGoals.filter { !it.completed }
+                            val picked = activeGoals.randomOrNull()
+                            if (picked != null) {
+                                focusTargetTitle = picked.title
+                                onSpeakSummary("پیشنهاد امروز برای شروع: ${picked.title}")
+                            } else {
+                                onAddGoalClick()
+                            }
+                        },
+                        topColor = Color(0xFF059669),
+                        bottomColor = Color(0xFF065F46),
+                        lipColor = Color(0xFF022C22),
+                        modifier = Modifier
+                            .weight(0.75f)
+                            .testTag("spin_goal_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Casino,
+                                contentDescription = "انتخاب تصادفی هدف",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (isEnglish) "Pick" else "قرعه",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (turboRunning || focusTargetTitle.isNotBlank()) {
+                item(key = "turbo_banner") {
+                    Beveled3DCard(contentPadding = PaddingValues(12.dp)) { palette ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (turboRunning) "جلسه تمرکز فعال: $focusTargetTitle" else "پیشنهاد تمرکز: $focusTargetTitle",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = palette.contentColor
+                                )
+                                Text(
+                                    text = if (turboRunning) {
+                                        "زمان باقی‌مانده: ${LocalizationHelper.formatNumber(turboSecondsLeft, usePersian)} ثانیه • جایزه: +۲۰ سکه و +۴۰ XP"
+                                    } else {
+                                        "برای شروع یک دقیقه تمرکز خالص دکمه توربو را بزنید."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.accentColor
+                                )
+                            }
+                            if (turboRunning) {
+                                CircularProgressIndicator(
+                                    progress = { turboSecondsLeft / 60f },
+                                    color = Color(0xFFFBBF24),
+                                    trackColor = Color.White.copy(alpha = 0.2f),
+                                    modifier = Modifier.size(34.dp),
+                                    strokeWidth = 4.dp
+                                )
+                            } else {
+                                IconButton(onClick = { focusTargetTitle = "" }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "بستن", tint = palette.contentColor)
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
             item(key = "search_and_filters") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = filterState.searchQuery,
                         onValueChange = onSearchChange,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("goals_search_input"),
-                        placeholder = { Text(stringResource(R.string.goals_search_hint)) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = null
+                        placeholder = {
+                            Text(
+                                if (isEnglish) "Search goals..." else stringResource(R.string.goals_search_hint)
                             )
                         },
+                        leadingIcon = { Icon(imageVector = Icons.Rounded.Search, contentDescription = null) },
                         trailingIcon = {
                             if (filterState.searchQuery.isNotEmpty()) {
                                 IconButton(
@@ -183,6 +357,10 @@ fun GoalsScreen(
                                 }
                             }
                         },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                        ),
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium
                     )
@@ -196,7 +374,7 @@ fun GoalsScreen(
                             FilterChip(
                                 selected = selected,
                                 onClick = { onSelectStatus(status) },
-                                label = { Text(status.persianLabel) },
+                                label = { Text(if (isEnglish) status.englishLabel else status.persianLabel) },
                                 modifier = Modifier.testTag("status_chip_${status.name.lowercase()}")
                             )
                         }
@@ -210,7 +388,7 @@ fun GoalsScreen(
                             FilterChip(
                                 selected = filterState.selectedCategory == null,
                                 onClick = { onSelectCategory(null) },
-                                label = { Text("همه دسته‌ها") },
+                                label = { Text(if (isEnglish) "All Categories" else "همه دسته‌ها") },
                                 modifier = Modifier.testTag("category_chip_all")
                             )
                         }
@@ -242,23 +420,19 @@ fun GoalsScreen(
             when (filteredGoalsState) {
                 is UiState.Loading -> {
                     item(key = "loading_state") {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                        ) {
+                        Beveled3DCard { palette ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(32.dp),
+                                    .padding(20.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                CircularProgressIndicator()
+                                CircularProgressIndicator(color = palette.accentColor)
                                 Text(
                                     text = stringResource(R.string.goals_loading),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = palette.secondaryContentColor
                                 )
                             }
                         }
@@ -267,30 +441,17 @@ fun GoalsScreen(
 
                 is UiState.Error -> {
                     item(key = "error_state") {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.10f)
+                        Beveled3DCard { palette ->
+                            Text(
+                                text = "خطا در بارگذاری اطلاعات",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color(0xFFFCA5A5)
                             )
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "خطا در بارگذاری اطلاعات",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                                Text(
-                                    text = filteredGoalsState.message,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
+                            Text(
+                                text = filteredGoalsState.message,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.contentColor
+                            )
                         }
                     }
                 }
@@ -325,28 +486,51 @@ fun GoalsScreen(
 private fun GoalsHeroSummaryCard(
     totalCount: Int,
     completedCount: Int,
-    averageProgress: Int
+    averageProgress: Int,
+    nickname: String?,
+    onSpeakSummary: (String) -> Unit
 ) {
+    val prefs = LocalAppPreferences.current
+    val usePersian = prefs.usePersianDigits
     val animatedProgress by animateFloatAsState(
         targetValue = averageProgress / 100f,
         animationSpec = spring(),
         label = "hero_progress"
     )
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
-    ) {
+    val heroTitle = LocalizationHelper.heroTitleByTone(prefs.languageTone, nickname)
+    val summaryText = when (prefs.languageTone) {
+        AppLanguageTone.PERSIAN_FORMAL -> if (totalCount == 0) {
+            "با یک هدف کوچک، مسیر بزرگ خود را آغاز کنید."
+        } else {
+            "${LocalizationHelper.formatNumber(completedCount, usePersian)} از ${LocalizationHelper.formatNumber(totalCount, usePersian)} هدف به سرانجام رسیده است."
+        }
+        AppLanguageTone.PERSIAN_FRIENDLY -> if (totalCount == 0) {
+            "رفیق! همین الان اولین هدفت رو بنویس تا جایزه بگیری!"
+        } else {
+            "ایول! تا اینجا ${LocalizationHelper.formatNumber(completedCount, usePersian)} تا از ${LocalizationHelper.formatNumber(totalCount, usePersian)} هدف رو زدی تو گوشش!"
+        }
+        AppLanguageTone.ENGLISH -> if (totalCount == 0) {
+            "Start big dreams with one small step today."
+        } else {
+            "$completedCount of $totalCount goals completed."
+        }
+    }
+
+    Beveled3DCard(
+        enableShimmer = true,
+        contentPadding = PaddingValues(0.dp)
+    ) { palette ->
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(168.dp)
+                .height(158.dp)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_goals_hero_banner),
                 contentDescription = stringResource(R.string.cd_hero_banner),
                 contentScale = ContentScale.Crop,
+                alpha = 0.35f,
                 modifier = Modifier.fillMaxSize()
             )
             Box(
@@ -355,12 +539,12 @@ private fun GoalsHeroSummaryCard(
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                Color(0xD90F172A),
-                                Color(0xA61E3A8A)
+                                palette.topColor.copy(alpha = 0.88f),
+                                palette.bottomColor.copy(alpha = 0.92f)
                             )
                         )
                     )
-                    .padding(18.dp)
+                    .padding(16.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxSize(),
@@ -371,45 +555,69 @@ private fun GoalsHeroSummaryCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = heroTitle,
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = palette.contentColor,
+                                modifier = Modifier.weight(1f, fill = false),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            IconButton(
+                                onClick = { onSpeakSummary("$heroTitle. $summaryText") },
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .testTag("hero_tts_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VolumeUp,
+                                    contentDescription = "خواندن صوتی خلاصه",
+                                    tint = palette.accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
                         Text(
-                            text = stringResource(R.string.goals_hero_title),
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = Color.White
-                        )
-                        Text(
-                            text = if (totalCount == 0) {
-                                "با یک هدف کوچک، مسیر بزرگ خود را آغاز کنید."
-                            } else {
-                                "$completedCount از $totalCount هدف به سرانجام رسیده است."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.9f)
+                            text = summaryText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.secondaryContentColor
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            HeroStatPill(label = "کل اهداف: $totalCount")
-                            HeroStatPill(label = "تکمیل‌شده: $completedCount")
+                            HeroStatPill(
+                                label = "کل: ${LocalizationHelper.formatNumber(totalCount, usePersian)}",
+                                textColor = palette.contentColor
+                            )
+                            HeroStatPill(
+                                label = "تکمیل: ${LocalizationHelper.formatNumber(completedCount, usePersian)}",
+                                textColor = palette.accentColor
+                            )
                         }
                     }
 
                     Spacer(modifier = Modifier.width(12.dp))
 
                     Box(
-                        modifier = Modifier.size(76.dp),
+                        modifier = Modifier.size(74.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         CircularProgressIndicator(
                             progress = { animatedProgress },
                             modifier = Modifier.fillMaxSize(),
-                            color = MaterialTheme.colorScheme.secondary,
-                            trackColor = Color.White.copy(alpha = 0.25f),
+                            color = palette.accentColor,
+                            trackColor = Color.White.copy(alpha = 0.22f),
                             strokeWidth = 7.dp,
                             strokeCap = StrokeCap.Round
                         )
                         Text(
-                            text = "$averageProgress٪",
+                            text = "${LocalizationHelper.formatNumber(averageProgress, usePersian)}٪",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = palette.contentColor
                         )
                     }
                 }
@@ -419,16 +627,16 @@ private fun GoalsHeroSummaryCard(
 }
 
 @Composable
-private fun HeroStatPill(label: String) {
+private fun HeroStatPill(label: String, textColor: Color) {
     Surface(
-        color = Color.White.copy(alpha = 0.18f),
+        color = Color.White.copy(alpha = 0.16f),
         shape = RoundedCornerShape(50),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = Color.White,
+            color = textColor,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
@@ -439,17 +647,13 @@ private fun GoalsEmptyStateCard(
     hasExistingGoals: Boolean,
     onAddGoalClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    ) {
+    Beveled3DCard { palette ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Image(
                 painter = painterResource(id = R.drawable.img_empty_goals),
@@ -457,7 +661,7 @@ private fun GoalsEmptyStateCard(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(170.dp)
+                    .height(160.dp)
                     .clip(MaterialTheme.shapes.medium)
             )
             Text(
@@ -465,18 +669,19 @@ private fun GoalsEmptyStateCard(
                     if (hasExistingGoals) R.string.goals_empty_filtered_title else R.string.goals_empty_title
                 ),
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface
+                color = palette.contentColor
             )
             Text(
                 text = stringResource(
                     if (hasExistingGoals) R.string.goals_empty_filtered_desc else R.string.goals_empty_desc
                 ),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = palette.secondaryContentColor
             )
             if (!hasExistingGoals) {
                 Button(
                     onClick = onAddGoalClick,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("empty_add_goal_button")
@@ -498,6 +703,8 @@ private fun GoalItemCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val prefs = LocalAppPreferences.current
+    val usePersian = prefs.usePersianDigits
     val category = goal.categoryEnum()
     val priority = goal.priorityEnum()
     var expanded by remember(goal.id) { mutableStateOf(false) }
@@ -514,34 +721,13 @@ private fun GoalItemCard(
         GoalPriority.LOW -> PriorityLowBlue to PriorityLowBg
     }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("goal_card_${goal.id}"),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = if (goal.completed) {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-            } else {
-                MaterialTheme.colorScheme.surface
-            }
-        ),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (goal.completed) {
-                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-            }
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (goal.completed) 0.dp else 2.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+    Beveled3DCard(
+        modifier = Modifier.testTag("goal_card_${goal.id}"),
+        enableShimmer = !goal.completed && priority == GoalPriority.HIGH,
+        onClick = { expanded = !expanded },
+        contentPadding = PaddingValues(15.dp)
+    ) { palette ->
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -553,7 +739,7 @@ private fun GoalItemCard(
                     Icon(
                         imageVector = if (goal.completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                         contentDescription = stringResource(R.string.cd_toggle_complete),
-                        tint = if (goal.completed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                        tint = if (goal.completed) Color(0xFF34D399) else palette.accentColor,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -562,7 +748,7 @@ private fun GoalItemCard(
                     Text(
                         text = goal.title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (goal.completed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                        color = if (goal.completed) palette.secondaryContentColor else palette.contentColor,
                         textDecoration = if (goal.completed) TextDecoration.LineThrough else TextDecoration.None,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -571,7 +757,7 @@ private fun GoalItemCard(
                         Text(
                             text = goal.description,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = palette.secondaryContentColor,
                             maxLines = if (expanded) 8 else 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -585,19 +771,18 @@ private fun GoalItemCard(
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = stringResource(R.string.cd_edit_goal),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = palette.secondaryContentColor
                     )
                 }
             }
 
-            // Category, Priority, and Target Date Badges
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    color = category.accentColor.copy(alpha = 0.14f),
+                    color = Color.White.copy(alpha = 0.16f),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Row(
@@ -608,21 +793,18 @@ private fun GoalItemCard(
                         Icon(
                             imageVector = category.icon,
                             contentDescription = null,
-                            tint = category.accentColor,
+                            tint = palette.accentColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = category.persianLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = category.accentColor
+                            color = palette.contentColor
                         )
                     }
                 }
 
-                Surface(
-                    color = priorityBg,
-                    shape = RoundedCornerShape(8.dp)
-                ) {
+                Surface(color = priorityBg, shape = RoundedCornerShape(8.dp)) {
                     Text(
                         text = "اولویت ${priority.persianLabel}",
                         style = MaterialTheme.typography.labelSmall,
@@ -633,7 +815,7 @@ private fun GoalItemCard(
 
                 if (goal.targetDateLabel.isNotBlank()) {
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = Color.Black.copy(alpha = 0.22f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Row(
@@ -644,13 +826,13 @@ private fun GoalItemCard(
                             Icon(
                                 imageVector = Icons.Rounded.CalendarMonth,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = palette.accentColor,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 text = goal.targetDateLabel,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = palette.secondaryContentColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -659,7 +841,6 @@ private fun GoalItemCard(
                 }
             }
 
-            // Progress Bar
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -668,17 +849,17 @@ private fun GoalItemCard(
                 ) {
                     Text(
                         text = if (goal.milestones.isNotEmpty()) {
-                            "زیرمراحل: ${goal.completedMilestones.size} از ${goal.milestones.size}"
+                            "زیرمراحل: ${LocalizationHelper.formatNumber(goal.completedMilestones.size, usePersian)} از ${LocalizationHelper.formatNumber(goal.milestones.size, usePersian)}"
                         } else {
                             "میزان پیشرفت"
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = palette.secondaryContentColor
                     )
                     Text(
-                        text = "${goal.progress}٪",
+                        text = "${LocalizationHelper.formatNumber(goal.progress, usePersian)}٪",
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (goal.completed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+                        color = if (goal.completed) Color(0xFF34D399) else palette.accentColor
                     )
                 }
                 LinearProgressIndicator(
@@ -687,13 +868,12 @@ private fun GoalItemCard(
                         .fillMaxWidth()
                         .height(8.dp)
                         .clip(CircleShape),
-                    color = if (goal.completed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    color = if (goal.completed) Color(0xFF10B981) else palette.accentColor,
+                    trackColor = Color.White.copy(alpha = 0.22f),
                     strokeCap = StrokeCap.Round
                 )
             }
 
-            // Expandable Milestones & Delete action
             if (goal.milestones.isNotEmpty() || expanded) {
                 Row(
                     modifier = Modifier
@@ -712,19 +892,23 @@ private fun GoalItemCard(
                         Icon(
                             imageVector = Icons.Rounded.TaskAlt,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = palette.accentColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (expanded) "بستن جزئیات و زیرمراحل" else "مشاهده ${goal.milestones.size} زیرمرحله",
+                            text = if (expanded) {
+                                "بستن جزئیات و زیرمراحل"
+                            } else {
+                                "مشاهده ${LocalizationHelper.formatNumber(goal.milestones.size, usePersian)} زیرمرحله"
+                            },
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            color = palette.accentColor
                         )
                     }
                     Icon(
                         imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = palette.accentColor
                     )
                 }
             }
@@ -742,7 +926,7 @@ private fun GoalItemCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                                .background(Color.Black.copy(alpha = 0.20f))
                                 .clickable { onToggleMilestone(step) }
                                 .minimumInteractiveComponentSize()
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -751,14 +935,14 @@ private fun GoalItemCard(
                             Icon(
                                 imageVector = if (isDone) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                                 contentDescription = null,
-                                tint = if (isDone) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (isDone) Color(0xFF34D399) else palette.secondaryContentColor,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = step,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                color = if (isDone) palette.secondaryContentColor else palette.contentColor,
                                 textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None
                             )
                         }
@@ -775,7 +959,7 @@ private fun GoalItemCard(
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
                                 contentDescription = stringResource(R.string.cd_delete_goal),
-                                tint = MaterialTheme.colorScheme.error
+                                tint = Color(0xFFFCA5A5)
                             )
                         }
                     }

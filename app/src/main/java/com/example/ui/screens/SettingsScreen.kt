@@ -1,9 +1,11 @@
 package com.example.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,181 +13,270 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Sort
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.SettingsRepository
+import com.example.model.AppLanguageTone
+import com.example.model.FullUserPreferences
 import com.example.model.GoalSortOrder
-import com.example.model.ThemeMode
-import com.example.model.UserPreferences
+import com.example.ui.components.Beveled3DCard
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+
+private enum class SettingsFilterCategory(val label: String) {
+    ALL("همه"),
+    AI("هوش مصنوعی و صدا"),
+    APPEARANCE("ظاهر و فونت"),
+    SOUND("صدا و لرزش"),
+    SPEED("سرعت و باتری"),
+    RULES("قوانین و زبان"),
+    SHARE("اشتراک و بازنشانی")
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
-    preferences: UserPreferences,
+    preferences: FullUserPreferences,
+    settingsRepository: SettingsRepository,
     isSignedIn: Boolean,
     userDisplayName: String?,
-    userEmail: String?,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    onShowCompletedChange: (Boolean) -> Unit,
-    onShowBannerChange: (Boolean) -> Unit,
-    onSortOrderChange: (GoalSortOrder) -> Unit,
     onOpenProfileClick: () -> Unit,
-    onSignOutClick: () -> Unit,
+    onTestTtsVoice: () -> Unit,
+    onShareAppClick: () -> Unit,
+    onNotify: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var selectedCategory by remember { mutableStateOf(SettingsFilterCategory.ALL) }
+    var expandedSection by remember { mutableStateOf("appearance") }
+
+    val customFontLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val path = withContext(Dispatchers.IO) {
+                    try {
+                        val dest = File(context.filesDir, "user_custom_font.ttf")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            FileOutputStream(dest).use { out -> input.copyTo(out) }
+                        }
+                        dest.absolutePath
+                    } catch (_: Exception) {
+                        ""
+                    }
+                }
+                if (path.isNotBlank()) {
+                    settingsRepository.setCustomFontPath(path)
+                    onNotify("فونت دلخواه با موفقیت نصب و فعال شد!")
+                }
+            }
+        }
+    }
+
+    fun isSectionVisible(target: SettingsFilterCategory): Boolean =
+        selectedCategory == SettingsFilterCategory.ALL || selectedCategory == target
+
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 760.dp)
+                .widthIn(max = 780.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "settings_header") {
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
-
-            // Appearance Section
-            item(key = "appearance_card") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        SectionHeader(
-                            icon = Icons.Rounded.Palette,
-                            title = stringResource(R.string.settings_appearance_section)
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_theme_label),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            ThemeMode.entries.forEach { mode ->
-                                FilterChip(
-                                    selected = preferences.themeMode == mode,
-                                    onClick = { onThemeModeChange(mode) },
-                                    label = { Text(mode.persianLabel) },
-                                    modifier = Modifier.testTag("theme_chip_${mode.name.lowercase()}")
-                                )
-                            }
-                        }
+            // Live Status Summary Strip
+            item(key = "settings_summary_strip") {
+                Beveled3DCard(enableShimmer = true, contentPadding = PaddingValues(14.dp)) { palette ->
+                    Text("استودیو تنظیمات و شخصی‌سازی", style = MaterialTheme.typography.titleLarge, color = palette.contentColor)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StatusChipPill("پالت: ${preferences.colorPalette.persianLabel}")
+                        StatusChipPill("کادر: ${preferences.cardStyle.persianLabel}")
+                        StatusChipPill("محیط: ${preferences.weatherEnvironment.persianLabel}")
+                        StatusChipPill("هوش مصنوعی: ${preferences.aiProvider.name}")
+                        StatusChipPill("زبان: ${preferences.languageTone.label}")
                     }
                 }
             }
 
-            // Goals List Preferences Section
-            item(key = "list_preferences_card") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        SectionHeader(
-                            icon = Icons.Rounded.Tune,
-                            title = stringResource(R.string.settings_list_section)
+            // Category Filter Chips
+            item(key = "settings_filter_chips") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(SettingsFilterCategory.entries, key = { it.name }) { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = {
+                                selectedCategory = cat
+                                expandedSection = when (cat) {
+                                    SettingsFilterCategory.AI -> "ai"
+                                    SettingsFilterCategory.APPEARANCE -> "appearance"
+                                    SettingsFilterCategory.SOUND -> "sound"
+                                    SettingsFilterCategory.SPEED -> "speed"
+                                    SettingsFilterCategory.RULES -> "rules"
+                                    SettingsFilterCategory.SHARE -> "share"
+                                    SettingsFilterCategory.ALL -> expandedSection
+                                }
+                            },
+                            label = { Text(cat.label) },
+                            modifier = Modifier.testTag("settings_filter_${cat.name.lowercase()}")
                         )
+                    }
+                }
+            }
 
-                        SettingsToggleRow(
-                            title = stringResource(R.string.settings_show_completed),
-                            subtitle = stringResource(R.string.settings_show_completed_desc),
-                            checked = preferences.showCompletedGoals,
-                            onCheckedChange = onShowCompletedChange,
-                            testTag = "toggle_show_completed"
+            if (isSectionVisible(SettingsFilterCategory.APPEARANCE)) {
+                item(key = "acc_appearance") {
+                    AccordionSettingsCard(
+                        title = "ظاهر، رنگ‌بندی و فونت",
+                        subtitle = "۱۱ پالت رنگی، ۵ مدل کادر سه‌بعدی، ۶ آب‌وهوای زنده و ۶+۱ فونت",
+                        icon = Icons.Rounded.Palette,
+                        expanded = expandedSection == "appearance",
+                        onToggle = { expandedSection = if (expandedSection == "appearance") "" else "appearance" },
+                        testTag = "settings_acc_appearance"
+                    ) { palette ->
+                        AppearanceAccordionContent(
+                            prefs = preferences,
+                            repo = settingsRepository,
+                            palette = palette,
+                            onImportCustomFontClick = { customFontLauncher.launch(arrayOf("font/ttf", "font/otf", "application/octet-stream", "*/*")) }
                         )
+                    }
+                }
+            }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+            if (isSectionVisible(SettingsFilterCategory.SOUND)) {
+                item(key = "acc_sound") {
+                    AccordionSettingsCard(
+                        title = "صدا، موسیقی و لرزش",
+                        subtitle = "۲۰ قطعه موسیقی، ۸ بسته افکت صوتی و اسلایدرهای زنده ۰ تا ۱۰۰٪",
+                        icon = Icons.Rounded.MusicNote,
+                        expanded = expandedSection == "sound",
+                        onToggle = { expandedSection = if (expandedSection == "sound") "" else "sound" },
+                        testTag = "settings_acc_sound"
+                    ) { palette ->
+                        SoundAndMusicAccordionContent(prefs = preferences, repo = settingsRepository, palette = palette)
+                    }
+                }
+            }
 
-                        SettingsToggleRow(
-                            title = stringResource(R.string.settings_show_banner),
-                            subtitle = stringResource(R.string.settings_show_banner_desc),
-                            checked = preferences.showMotivationalBanner,
-                            onCheckedChange = onShowBannerChange,
-                            testTag = "toggle_show_banner"
+            if (isSectionVisible(SettingsFilterCategory.SPEED)) {
+                item(key = "acc_speed") {
+                    AccordionSettingsCard(
+                        title = "سرعت، باتری و حرکت",
+                        subtitle = "حالت سه‌بعدی، سرعت عادی/سریع/توربو، کیفیت گرافیک و ذخیره باتری",
+                        icon = Icons.Rounded.Speed,
+                        expanded = expandedSection == "speed",
+                        onToggle = { expandedSection = if (expandedSection == "speed") "" else "speed" },
+                        testTag = "settings_acc_speed"
+                    ) { palette ->
+                        SpeedBatteryAccordionContent(prefs = preferences, repo = settingsRepository, palette = palette)
+                    }
+                }
+            }
+
+            if (isSectionVisible(SettingsFilterCategory.AI)) {
+                item(key = "acc_ai") {
+                    AccordionSettingsCard(
+                        title = "استودیو هوش مصنوعی دوگانه و گوینده صوتی",
+                        subtitle = "Gemini + ChatGPT، ۷ لحن گفتگو، عمق تفکر و TTS داخلی",
+                        icon = Icons.Rounded.AutoAwesome,
+                        expanded = expandedSection == "ai",
+                        onToggle = { expandedSection = if (expandedSection == "ai") "" else "ai" },
+                        testTag = "settings_acc_ai"
+                    ) { palette ->
+                        AiStudioAndTtsAccordionContent(
+                            prefs = preferences,
+                            repo = settingsRepository,
+                            palette = palette,
+                            onTestVoiceClick = onTestTtsVoice
                         )
+                    }
+                }
+            }
 
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Sort,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(R.string.settings_sort_label),
-                                style = MaterialTheme.typography.titleSmall
-                            )
+            if (isSectionVisible(SettingsFilterCategory.RULES)) {
+                item(key = "acc_rules") {
+                    AccordionSettingsCard(
+                        title = "زبان، لحن و قوانین نمایش لیست",
+                        subtitle = "فارسی رسمی / خودمونی / English، اعداد محلی و مرتب‌سازی",
+                        icon = Icons.Rounded.Language,
+                        expanded = expandedSection == "rules",
+                        onToggle = { expandedSection = if (expandedSection == "rules") "" else "rules" },
+                        testTag = "settings_acc_rules"
+                    ) { palette ->
+                        Text("زبان و لحن رابط کاربری:", style = MaterialTheme.typography.labelLarge, color = palette.accentColor)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AppLanguageTone.entries.forEach { tone ->
+                                FilterChip(
+                                    selected = preferences.languageTone == tone,
+                                    onClick = { scope.launch { settingsRepository.setLanguageTone(tone) } },
+                                    label = { Text(tone.label) }
+                                )
+                            }
                         }
 
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                        SettingsSwitchRow("نمایش اعداد فارسی", "در غیر این صورت اعداد انگلیسی نمایش داده می‌شوند", preferences.usePersianDigits) {
+                            scope.launch { settingsRepository.setUsePersianDigits(it) }
+                        }
+                        SettingsSwitchRow(stringResource(R.string.settings_show_completed), stringResource(R.string.settings_show_completed_desc), preferences.showCompletedGoals) {
+                            scope.launch { settingsRepository.setShowCompletedGoals(it) }
+                        }
+                        SettingsSwitchRow(stringResource(R.string.settings_show_banner), stringResource(R.string.settings_show_banner_desc), preferences.showMotivationalBanner) {
+                            scope.launch { settingsRepository.setShowMotivationalBanner(it) }
+                        }
+
+                        Text(stringResource(R.string.settings_sort_label), style = MaterialTheme.typography.labelLarge, color = palette.accentColor)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             GoalSortOrder.entries.forEach { order ->
                                 FilterChip(
                                     selected = preferences.sortOrder == order,
-                                    onClick = { onSortOrderChange(order) },
-                                    label = { Text(order.persianLabel) },
-                                    modifier = Modifier.testTag("sort_chip_${order.name.lowercase()}")
+                                    onClick = { scope.launch { settingsRepository.setSortOrder(order) } },
+                                    label = { Text(order.persianLabel) }
                                 )
                             }
                         }
@@ -193,214 +284,64 @@ fun SettingsScreen(
                 }
             }
 
-            // Gemini AI Section
-            item(key = "ai_status_card") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        SectionHeader(
-                            icon = Icons.Rounded.AutoAwesome,
-                            title = stringResource(R.string.settings_ai_section)
-                        )
-                        Text(
-                            text = stringResource(R.string.settings_ai_status_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Surface(
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                text = "مدل فعال: Gemini 4 Hydrogen (با پشتیبان Flash-Lite)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Account & Profile Sync Section
-            item(key = "account_card") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        SectionHeader(
-                            icon = Icons.Rounded.AccountCircle,
-                            title = stringResource(R.string.settings_account_section)
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                color = if (isSignedIn) {
-                                    MaterialTheme.colorScheme.tertiaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                },
-                                shape = CircleShape,
-                                modifier = Modifier.size(46.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (isSignedIn) {
-                                        Text(
-                                            text = (userDisplayName?.firstOrNull() ?: 'ک').toString(),
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Person,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (isSignedIn) {
-                                        userDisplayName?.takeIf { it.isNotBlank() } ?: "کاربر گوگل"
-                                    } else {
-                                        "حالت مهمان (آفلاین)"
-                                    },
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                if (isSignedIn && !userEmail.isNullOrBlank()) {
-                                    Text(
-                                        text = userEmail,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            Surface(
-                                color = if (isSignedIn) {
-                                    MaterialTheme.colorScheme.tertiaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                },
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (isSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
-                                        contentDescription = null,
-                                        tint = if (isSignedIn) {
-                                            MaterialTheme.colorScheme.onTertiaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        },
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Text(
-                                        text = if (isSignedIn) "متصل" else "محلی",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (isSignedIn) {
-                                            MaterialTheme.colorScheme.onTertiaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        Text(
-                            text = stringResource(
-                                if (isSignedIn) R.string.settings_sync_active else R.string.settings_local_mode_desc
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        FilledTonalButton(
+            if (isSectionVisible(SettingsFilterCategory.SHARE)) {
+                item(key = "acc_share") {
+                    AccordionSettingsCard(
+                        title = "حساب پروفایل، اشتراک‌گذاری و بازنشانی",
+                        subtitle = if (isSignedIn) "متصل با حساب ${userDisplayName.orEmpty()}" else "حالت مهمان آفلاین • ارسال نسخه برنامه",
+                        icon = Icons.Rounded.Share,
+                        expanded = expandedSection == "share",
+                        onToggle = { expandedSection = if (expandedSection == "share") "" else "share" },
+                        testTag = "settings_acc_share"
+                    ) { palette ->
+                        OutlinedButton(
                             onClick = onOpenProfileClick,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .testTag("settings_open_profile_button")
+                            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.contentColor)
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(stringResource(R.string.settings_manage_in_profile))
                         }
 
-                        if (isSignedIn) {
-                            OutlinedButton(
-                                onClick = onSignOutClick,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("sign_out_button"),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error
-                                ),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Logout,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.settings_sign_out))
-                            }
+                        OutlinedButton(
+                            onClick = onShareAppClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("share_app_button"),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.contentColor)
+                        ) {
+                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("اشتراک‌گذاری برنامه با دوستان (Quick Share)")
                         }
-                    }
-                }
-            }
 
-            // Build & Version Footer
-            item(key = "version_footer") {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    settingsRepository.resetDisplayAndAudioDefaults()
+                                    onNotify("تنظیمات ظاهر و صدا به پیش‌فرض بازگشت.")
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .testTag("reset_settings_button"),
+                            border = BorderStroke(1.dp, Color(0xFFFCA5A5)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFFCA5A5))
+                        ) {
+                            Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("بازنشانی تنظیمات ظاهر و صدا به پیش‌فرض")
+                        }
+
                         Text(
-                            text = "${stringResource(R.string.app_name)} • نسخه ${BuildConfig.VERSION_NAME} (کد ${BuildConfig.VERSION_CODE})",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = BuildConfig.APPLICATION_ID,
+                            text = "${stringResource(R.string.app_name)} • نسخه ${BuildConfig.VERSION_NAME} (کد ${BuildConfig.VERSION_CODE}) • ${BuildConfig.APPLICATION_ID}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = palette.secondaryContentColor
                         )
                     }
                 }
@@ -410,53 +351,8 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SectionHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-    }
-}
-
-@Composable
-private fun SettingsToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    testTag: String
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            modifier = Modifier.testTag(testTag)
-        )
+private fun StatusChipPill(text: String) {
+    Surface(color = Color.Black.copy(alpha = 0.25f), shape = RoundedCornerShape(50)) {
+        Text(text, style = MaterialTheme.typography.labelSmall, color = Color(0xFFE0F2FE), modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
     }
 }

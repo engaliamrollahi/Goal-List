@@ -1,8 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,254 +8,204 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CloudSync
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.LowPriority
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.ui.components.Beveled3DCard
+import kotlinx.coroutines.launch
 
-private data class GuideTopic(
+private enum class GuideTab(val label: String) {
+    METHOD("روش کار و SMART"),
+    ECONOMY("سکه، قهوه و سطح"),
+    MODES("توربو و ۷ سبک"),
+    TOOLS("مبدل‌ها و هوش مصنوعی")
+}
+
+private data class GuideItem(
     val title: String,
-    val summary: String,
-    val steps: List<String>,
-    val icon: ImageVector
+    val body: String
 )
 
 @Composable
-fun GuideScreen(modifier: Modifier = Modifier) {
-    val topics = remember {
-        listOf(
-            GuideTopic(
-                title = "۱. نگارش هدف هوشمند (روش SMART)",
-                summary = "هدف‌هایی که دقیق و قابل اندازه‌گیری باشند، شانس موفقیت بسیار بالاتری دارند.",
-                steps = listOf(
-                    "مشخص (Specific): به جای «ورزش کنم»، بنویسید «هفته‌ای ۳ جلسه دویدن ۳۰ دقیقه‌ای».",
-                    "قابل اندازه‌گیری (Measurable): پیشرفت را با درصد یا تعداد زیرمراحل مشخص کنید.",
-                    "زمان‌دار (Time-bound): در فیلد بازه زمانی، تاریخ مشخصی مانند «پایان پاییز» ثبت کنید."
-                ),
-                icon = Icons.Rounded.Flag
-            ),
-            GuideTopic(
-                title = "۲. شکستن هدف به زیرمراحل (Milestones)",
-                summary = "اهداف بزرگ وقتی به گام‌های کوچک تقسیم شوند، دیگر ترسناک نیستند.",
-                steps = listOf(
-                    "در فرم ساخت یا ویرایش هدف می‌توانید تا ۱۲ زیرمرحله کوتاه اضافه کنید.",
-                    "با تیک زدن هر زیرمرحله روی کارت هدف، درصد پیشرفت به صورت خودکار محاسبه و به‌روز می‌شود.",
-                    "وقتی همه زیرمراحل تکمیل شوند، وضعیت هدف به صورت خودکار «تکمیل‌شده» می‌شود."
-                ),
-                icon = Icons.Rounded.Layers
-            ),
-            GuideTopic(
-                title = "۳. دسته‌بندی و اولویت‌بندی هوشمند",
-                summary = "تمرکز روی ۲ یا ۳ هدف فوری، بهره‌وری شما را چند برابر می‌کند.",
-                steps = listOf(
-                    "از شش دسته شخصی، شغلی، سلامتی، یادگیری، مالی و خلاقیت برای تفکیک زندگی خود استفاده کنید.",
-                    "اولویت «فوری» را برای اهداف حیاتی این هفته یا ماه نگه دارید.",
-                    "با چیپ‌های بالای صفحه اهداف می‌توانید سریع بین دسته‌ها و وضعیت‌ها فیلتر کنید."
-                ),
-                icon = Icons.Rounded.LowPriority
-            ),
-            GuideTopic(
-                title = "۴. استفاده بدون نیاز به ورود و همگام‌سازی در پروفایل",
-                summary = "برنامه بلافاصله باز می‌شود؛ ورود به گوگل کاملاً اختیاری و در تب پروفایل است.",
-                steps = listOf(
-                    "در حالت مهمان تمام اهداف شما به صورت امن و آفلاین روی حافظه دستگاه (Room) ذخیره می‌شوند.",
-                    "هر زمان بخواهید می‌توانید از تب «پروفایل» یا آیکون بالای صفحه وارد حساب گوگل شوید.",
-                    "با ورود به حساب گوگل، تمام اهداف محلی به صورت خودکار به فضای ابری اختصاصی منتقل و همگام می‌شوند.",
-                    "برنامه لیست اهداف کاملاً مستقل از اسم فامیل است و پروفایل هر برنامه جداگانه نگهداری می‌شود."
-                ),
-                icon = Icons.Rounded.CloudSync
-            ),
-            GuideTopic(
-                title = "۵. نکات طلایی نسخه ۱.۴ برای استمرار",
-                summary = "عادت‌های کوچک روزانه، موتور محرک دستیابی به اهداف بلندمدت هستند.",
-                steps = listOf(
-                    "هفته‌ای یک‌بار در تب «اهداف» مرور کنید و در تب «پروفایل» آمار کل پیشرفت خود را ببینید.",
-                    "در تب «تنظیمات» می‌توانید حالت شب، ترتیب مرتب‌سازی و نمایش اهداف تکمیل‌شده را شخصی‌سازی کنید.",
-                    "اگر هدفی سنگین شد، به جای حذف آن، زیرمراحل جدید و ساده‌تری برایش تعریف کنید."
-                ),
-                icon = Icons.Rounded.AutoAwesome
-            ),
-            GuideTopic(
-                title = "۶. مربی هوشمند Gemini و طراحی خودکار گام‌ها",
-                summary = "با کمک هوش مصنوعی، اهداف مبهم را در چند ثانیه به نقشه راه دقیق تبدیل کنید.",
-                steps = listOf(
-                    "در فرم ساخت یا ویرایش هدف، عنوان را بنویسید و دکمه «پیشنهاد گام‌ها با هوش مصنوعی» را بزنید تا زیرمراحل و زمان‌بندی پیشنهادی ساخته شود.",
-                    "در بالای صفحه اهداف، دکمه «مربی هوشمند Gemini» را بزنید تا لیست اهداف شما تحلیل شود و اولویت‌های هفته را دریافت کنید.",
-                    "می‌توانید به صورت زنده با مربی هوشمند گفتگو کنید و برای غلبه بر اهمال‌کاری یا برنامه‌ریزی روزانه راهنمایی بگیرید."
-                ),
-                icon = Icons.Rounded.AutoAwesome
+fun GuideScreen(
+    onSpeakText: (String) -> Unit,
+    onAskGuideAi: suspend (String) -> String,
+    modifier: Modifier = Modifier
+) {
+    val scope = rememberCoroutineScope()
+    var activeTab by remember { mutableStateOf(GuideTab.METHOD) }
+    var question by remember { mutableStateOf("") }
+    var aiAnswer by remember { mutableStateOf("") }
+    var askingAi by remember { mutableStateOf(false) }
+
+    val items = remember(activeTab) {
+        when (activeTab) {
+            GuideTab.METHOD -> listOf(
+                GuideItem("۱. شروع سریع بدون نیاز به ورود", "به محض باز شدن برنامه می‌توانید اهداف خود را روی حافظه دستگاه (Room) ثبت کنید و در صورت تمایل بعداً از تب پروفایل به گوگل وصل شوید."),
+                GuideItem("۲. روش هدف‌گذاری SMART", "هدف را دقیق بنویسید (مثلاً روزی ۲۰ صفحه کتاب)، زیرمراحل را اضافه کنید و بازه زمانی واقعی تعیین نمایید."),
+                GuideItem("۳. شکستن به زیرمراحل", "با تیک زدن هر زیرمرحله روی کارت هدف، درصد پیشرفت خودکار محاسبه شده و امتیاز XP دریافت می‌کنید.")
             )
-        )
+            GuideTab.ECONOMY -> listOf(
+                GuideItem("۱. نوار ۴تایی بالای صفحه (HUD)", "سکه طلا، قلب انگیزه، انرژی قهوه ۱۰ واحدی و نوار پیشرفت سطح همیشه بالای صفحه قابل لمس هستند."),
+                GuideItem("۲. بسته‌های روزانه و فروشگاه قلب/قهوه", "با لمس + کنار سکه، ۳ بسته روزانه (برنز +۱۵، نقره +۵۰، طلا +۱۰۰) تا نیمه‌شب قابل دریافت هستند. با سکه می‌توانید قلب یا نوشابه انرژی‌زا (+۱۵ با نوار نارنجی) بخرید."),
+                GuideItem("۳. بازیابی قهوه و لول‌آپ", "انرژی قهوه به صورت افزایشی (۱ تا ۱۹ دقیقه) شارژ می‌شود و هنگام ارتقای سطح (هر ۲۰۰ XP) به طور خودکار به ۱۰ پر می‌شود.")
+            )
+            GuideTab.MODES -> listOf(
+                GuideItem("۱. حالت تمرکز توربو ۶۰ ثانیه‌ای", "دکمه «توربو ۶۰ث» در صفحه اصلی یک تایمر یک‌دقیقه‌ای بدون حواس‌پرتی اجرا می‌کند و پس از پایان، +۲۰ سکه و +۴۰ XP هدیه می‌دهد."),
+                GuideItem("۲. دکمه قرعه هوشمند", "اگر نمی‌دانید از کدام هدف شروع کنید، دکمه «قرعه» به صورت تصادفی یک هدف ناتمام را انتخاب و به شما یادآوری می‌کند."),
+                GuideItem("۳. پشتیبانی ۳ زبانه و لحن", "در تنظیمات می‌توانید رابط برنامه را بین فارسی رسمی، فارسی خودمونی (صمیمی و طنز) و انگلیسی تغییر دهید.")
+            )
+            GuideTab.TOOLS -> listOf(
+                GuideItem("۱. بانک الگوها و مبدل‌های هوشمند", "در تب «الگوها» ده‌ها الگوی هدف آماده به فارسی، انگلیسی و فینگلیش به همراه مبدل فینگلیش، اصلاح کیبورد و متن وارانه قرار دارد."),
+                GuideItem("۲. استودیو هوش مصنوعی دوگانه (Gemini + ChatGPT)", "پیشنهاد خودکار زیرمراحل، تحلیل کارنامه، مربی گفتگو و خلاصه‌ساز تغییرات نسخه با ۷ لحن گفتگو در تنظیمات قابل شخصی‌سازی هستند."),
+                GuideItem("۳. گوینده صوتی داخلی (TTS)", "می‌توانید خلاصه اهداف و راهنما را با صدای خانم یا آقا، سرعت قابل تنظیم و لهجه دلخواه به صورت صوتی بشنوید.")
+            )
+        }
     }
 
-    var expandedIndex by remember { mutableIntStateOf(0) }
-
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
-    ) {
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             modifier = Modifier
-                .widthIn(max = 760.dp)
+                .widthIn(max = 780.dp)
                 .fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "guide_header") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
-                ) {
+                Beveled3DCard(enableShimmer = true) { palette ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Lightbulb,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary
-                                )
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            Icon(Icons.Rounded.Lightbulb, contentDescription = null, tint = palette.accentColor)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(stringResource(R.string.guide_title), style = MaterialTheme.typography.titleLarge, color = palette.contentColor)
+                                Text(stringResource(R.string.guide_subtitle), style = MaterialTheme.typography.bodySmall, color = palette.secondaryContentColor)
                             }
                         }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = stringResource(R.string.guide_title),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = stringResource(R.string.guide_subtitle),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                            )
+                        IconButton(onClick = { onSpeakText(items.joinToString("\n") { "${it.title}: ${it.body}" }) }) {
+                            Icon(Icons.Rounded.VolumeUp, contentDescription = "خواندن صوتی راهنما", tint = palette.accentColor)
                         }
                     }
                 }
             }
 
-            itemsIndexed(topics, key = { index, _ -> index }) { index, topic ->
-                val isExpanded = expandedIndex == index
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("guide_topic_card_$index"),
-                    shape = MaterialTheme.shapes.large,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isExpanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { expandedIndex = if (isExpanded) -1 else index }
-                            .minimumInteractiveComponentSize()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = topic.icon,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = topic.title,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = topic.summary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
+            item(key = "guide_tabs") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(GuideTab.entries, key = { it.name }) { tab ->
+                        FilterChip(
+                            selected = activeTab == tab,
+                            onClick = { activeTab = tab },
+                            label = { Text(tab.label) },
+                            modifier = Modifier.testTag("guide_tab_${tab.name.lowercase()}")
+                        )
+                    }
+                }
+            }
 
-                        AnimatedVisibility(visible = isExpanded) {
-                            Column(
-                                modifier = Modifier.padding(top = 6.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                topic.steps.forEach { step ->
-                                    Surface(
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                        shape = RoundedCornerShape(10.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = "• $step",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(12.dp)
-                                        )
+            items(items, key = { it.title }) { item ->
+                Beveled3DCard(contentPadding = PaddingValues(15.dp)) { palette ->
+                    Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.accentColor)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(item.body, style = MaterialTheme.typography.bodyMedium, color = palette.contentColor)
+                }
+            }
+
+            item(key = "guide_ai_qa") {
+                Beveled3DCard(contentPadding = PaddingValues(16.dp)) { palette ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = palette.accentColor)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("دستیار پرسش‌وپاسخ راهنما (AI)", style = MaterialTheme.typography.titleMedium, color = palette.contentColor)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = question,
+                            onValueChange = { question = it },
+                            placeholder = { Text("سؤال خود درباره نحوه کار با برنامه بپرسید…") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("guide_ai_input")
+                        )
+                        FilledIconButton(
+                            onClick = {
+                                val clean = question.trim()
+                                if (clean.isNotEmpty() && !askingAi) {
+                                    askingAi = true
+                                    scope.launch {
+                                        aiAnswer = try {
+                                            onAskGuideAi("کاربر در بخش راهنمای اپلیکیشن «لیست اهداف» این سؤال را پرسیده است؛ کوتاه و دقیق پاسخ بده: $clean")
+                                        } catch (e: Exception) {
+                                            e.localizedMessage ?: "خطا در دریافت پاسخ هوش مصنوعی"
+                                        } finally {
+                                            askingAi = false
+                                        }
                                     }
                                 }
+                            },
+                            enabled = question.isNotBlank() && !askingAi,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("guide_ai_send")
+                        ) {
+                            if (askingAi) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
+                            } else {
+                                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "پرسیدن از هوش مصنوعی")
                             }
+                        }
+                    }
+                    if (aiAnswer.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.25f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(aiAnswer, style = MaterialTheme.typography.bodySmall, color = palette.contentColor, modifier = Modifier.padding(12.dp))
                         }
                     }
                 }

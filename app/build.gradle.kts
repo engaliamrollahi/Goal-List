@@ -16,10 +16,16 @@ android {
     applicationId = "com.aistudio.goalslist.krmxvp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 5
-    versionName = "1.4"
+    versionCode = 6
+    versionName = "1.5"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  bundle {
+    language { enableSplit = false }
+    density { enableSplit = true }
+    abi { enableSplit = true }
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
