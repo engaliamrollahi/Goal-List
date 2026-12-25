@@ -247,7 +247,7 @@ class AiGoalRepository {
 
         if (prefs.aiProvider == AiProvider.CHATGPT) {
             if (prefs.openAiApiKey.isBlank()) {
-                throw IllegalStateException("برای استفاده از ChatGPT، ابتدا کلید OpenAI API خود را در تب تنظیمات ← بخش هوش مصنوعی وارد کنید یا مدل را روی Gemini بگذارید.")
+                throw IllegalStateException("برای استفاده از ChatGPT، ابتدا کلید OpenAI API خود را در منوی اصلی ← تنظیمات ← بخش هوش مصنوعی وارد کنید یا مدل را روی Gemini بگذارید.")
             }
             val reply = callChatGpt(
                 apiKey = prefs.openAiApiKey,

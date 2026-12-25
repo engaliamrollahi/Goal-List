@@ -9,7 +9,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 /**
- * Local JVM unit tests for core Version 2 logic.
+ * Local JVM unit tests for core Version 3 logic.
  */
 class ExampleUnitTest {
     @Test

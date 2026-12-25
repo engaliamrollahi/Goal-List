@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.goalslist.krmxvp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 8
-    versionName = "2"
+    versionCode = 9
+    versionName = "3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

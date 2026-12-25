@@ -446,7 +446,7 @@ fun SpeedBatteryAccordionContent(
         }
     }
 
-    Text("سطح انیمیشن‌ها (تب‌ها، پرتو پیروزی و شیمر):", style = MaterialTheme.typography.labelLarge, color = palette.accentColor)
+    Text("سطح انیمیشن‌ها (صفحات، پرتو پیروزی و شیمر):", style = MaterialTheme.typography.labelLarge, color = palette.accentColor)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AnimationLevel.entries.forEach { lvl ->
             FilterChip(

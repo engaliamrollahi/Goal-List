@@ -14,43 +14,24 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.AutoGraph
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Help
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -70,14 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -122,19 +100,14 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
-private enum class AppTab(
-    val labelRes: Int,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
-    val activeColor: Color,
-    val testTag: String
-) {
-    GOALS(R.string.nav_goals, Icons.Rounded.Flag, Icons.Outlined.Flag, Color(0xFFF59E0B), "tab_goals"),
-    TEMPLATES(R.string.nav_templates, Icons.Rounded.AutoFixHigh, Icons.Outlined.AutoFixHigh, Color(0xFF10B981), "tab_templates"),
-    PROFILE(R.string.nav_profile, Icons.Rounded.Person, Icons.Outlined.Person, Color(0xFFFB7185), "tab_profile"),
-    GUIDE(R.string.nav_guide, Icons.Rounded.Help, Icons.Outlined.HelpOutline, Color(0xFF38BDF8), "tab_guide"),
-    SETTINGS(R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings, Color(0xFFA78BFA), "tab_settings"),
-    ABOUT(R.string.nav_about, Icons.Rounded.Info, Icons.Outlined.Info, Color(0xFF60A5FA), "tab_about")
+private enum class ActivePage {
+    HOME,
+    TEMPLATES,
+    STATS,
+    PROFILE,
+    GUIDE,
+    SETTINGS,
+    ABOUT
 }
 
 class MainActivity : ComponentActivity() {
@@ -200,15 +173,15 @@ private fun AppContent(
     }
 
     val uid = currentUser?.uid.orEmpty()
-    var selectedTab by rememberSaveable { mutableStateOf(AppTab.GOALS) }
+    var activePage by rememberSaveable { mutableStateOf(ActivePage.HOME) }
 
     key(uid) {
         MainGoalsShell(
             currentUserId = uid,
             userDisplayName = currentUser?.displayName,
             userEmail = currentUser?.email,
-            selectedTab = selectedTab,
-            onSelectTab = { selectedTab = it },
+            activePage = activePage,
+            onNavigate = { activePage = it },
             onAuthChanged = { currentUser = Firebase.auth.currentUser },
             settingsRepo = settingsRepo
         )
@@ -221,8 +194,8 @@ private fun MainGoalsShell(
     currentUserId: String,
     userDisplayName: String?,
     userEmail: String?,
-    selectedTab: AppTab,
-    onSelectTab: (AppTab) -> Unit,
+    activePage: ActivePage,
+    onNavigate: (ActivePage) -> Unit,
     onAuthChanged: () -> Unit,
     settingsRepo: SettingsRepository
 ) {
@@ -276,7 +249,6 @@ private fun MainGoalsShell(
     var showEditorDialog by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
     var showAiCoachDialog by remember { mutableStateOf(false) }
-    var showStatsDashboard by remember { mutableStateOf(false) }
     var showDailyCoinsDialog by remember { mutableStateOf(false) }
     var showHeartShopDialog by remember { mutableStateOf(false) }
     var showCoffeeDialog by remember { mutableStateOf(false) }
@@ -296,17 +268,11 @@ private fun MainGoalsShell(
         context.startActivity(Intent.createChooser(shareIntent, "اشتراک‌گذاری برنامه لیست اهداف"))
     }
 
-    BackHandler(enabled = showStatsDashboard || selectedTab != AppTab.GOALS) {
-        if (showStatsDashboard) {
-            showStatsDashboard = false
-        } else {
-            onSelectTab(AppTab.GOALS)
-        }
+    BackHandler(enabled = activePage != ActivePage.HOME) {
+        onNavigate(ActivePage.HOME)
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= 600.dp
-
+    Box(modifier = Modifier.fillMaxSize()) {
         SceneryWeatherBackground(modifier = Modifier.fillMaxSize())
 
         Scaffold(
@@ -317,38 +283,57 @@ private fun MainGoalsShell(
             topBar = {
                 Column {
                     CenterAlignedTopAppBar(
+                        navigationIcon = {
+                            if (activePage != ActivePage.HOME) {
+                                IconButton(
+                                    onClick = {
+                                        viewModel.playSfx(SoundEvent.CLICK)
+                                        onNavigate(ActivePage.HOME)
+                                    },
+                                    modifier = Modifier.testTag("topbar_back_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "بازگشت به صفحه اصلی",
+                                        tint = MaterialTheme.colorScheme.onBackground
+                                    )
+                                }
+                            }
+                        },
                         title = {
                             Text(
-                                text = when (selectedTab) {
-                                    AppTab.GOALS -> if (preferences.languageTone == AppLanguageTone.ENGLISH) "Goals List" else stringResource(R.string.app_name)
-                                    AppTab.TEMPLATES -> stringResource(R.string.nav_templates)
-                                    AppTab.PROFILE -> stringResource(R.string.nav_profile)
-                                    AppTab.GUIDE -> stringResource(R.string.nav_guide)
-                                    AppTab.SETTINGS -> stringResource(R.string.nav_settings)
-                                    AppTab.ABOUT -> stringResource(R.string.nav_about)
+                                text = when (activePage) {
+                                    ActivePage.HOME -> if (preferences.languageTone == AppLanguageTone.ENGLISH) "Goals List" else stringResource(R.string.app_name)
+                                    ActivePage.TEMPLATES -> stringResource(R.string.nav_templates)
+                                    ActivePage.STATS -> if (preferences.languageTone == AppLanguageTone.ENGLISH) "Analytics" else "آمار و نمودارها"
+                                    ActivePage.PROFILE -> stringResource(R.string.nav_profile)
+                                    ActivePage.GUIDE -> stringResource(R.string.nav_guide)
+                                    ActivePage.SETTINGS -> stringResource(R.string.nav_settings)
+                                    ActivePage.ABOUT -> stringResource(R.string.nav_about)
                                 },
                                 style = MaterialTheme.typography.headlineMedium
                             )
                         },
                         actions = {
-                            IconButton(
-                                onClick = {
-                                    viewModel.playSfx(SoundEvent.CLICK)
-                                    showStatsDashboard = !showStatsDashboard
-                                },
-                                modifier = Modifier.testTag("topbar_stats_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoGraph,
-                                    contentDescription = "داشبورد آمار و نمودارها",
-                                    tint = if (showStatsDashboard) Color(0xFFFBBF24) else MaterialTheme.colorScheme.onBackground
-                                )
+                            if (activePage == ActivePage.HOME) {
+                                IconButton(
+                                    onClick = {
+                                        viewModel.playSfx(SoundEvent.CLICK)
+                                        onNavigate(ActivePage.STATS)
+                                    },
+                                    modifier = Modifier.testTag("topbar_stats_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoGraph,
+                                        contentDescription = "داشبورد آمار و نمودارها",
+                                        tint = MaterialTheme.colorScheme.onBackground
+                                    )
+                                }
                             }
                             IconButton(
                                 onClick = {
                                     viewModel.playSfx(SoundEvent.CLICK)
-                                    showStatsDashboard = false
-                                    onSelectTab(AppTab.PROFILE)
+                                    onNavigate(ActivePage.PROFILE)
                                 },
                                 modifier = Modifier.testTag("topbar_profile_button")
                             ) {
@@ -371,7 +356,7 @@ private fun MainGoalsShell(
                                     Icon(
                                         imageVector = Icons.Outlined.Person,
                                         contentDescription = stringResource(R.string.cd_open_profile),
-                                        tint = MaterialTheme.colorScheme.onBackground
+                                        tint = if (activePage == ActivePage.PROFILE) Color(0xFFFB7185) else MaterialTheme.colorScheme.onBackground
                                     )
                                 }
                             }
@@ -382,69 +367,31 @@ private fun MainGoalsShell(
                         )
                     )
 
-                    TopHudBar(
-                        economy = economy,
-                        onCoinsClick = {
-                            viewModel.playSfx(SoundEvent.CLICK)
-                            showDailyCoinsDialog = true
-                        },
-                        onHeartsClick = {
-                            viewModel.playSfx(SoundEvent.CLICK)
-                            showHeartShopDialog = true
-                        },
-                        onCoffeeClick = {
-                            viewModel.playSfx(SoundEvent.CLICK)
-                            showCoffeeDialog = true
-                        },
-                        onXpClick = {
-                            viewModel.playSfx(SoundEvent.CLICK)
-                            onSelectTab(AppTab.PROFILE)
-                        }
-                    )
-                }
-            },
-            bottomBar = {
-                if (!useRail) {
-                    NavigationBar(
-                        windowInsets = WindowInsets.navigationBars,
-                        containerColor = Color(0xFF0F172A).copy(alpha = 0.94f)
-                    ) {
-                        AppTab.entries.forEach { tab ->
-                            val selected = selectedTab == tab
-                            NavigationBarItem(
-                                selected = selected && !showStatsDashboard,
-                                onClick = {
-                                    viewModel.playSfx(SoundEvent.CLICK)
-                                    showStatsDashboard = false
-                                    onSelectTab(tab)
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes),
-                                        tint = if (selected) tab.activeColor else Color(0xFF94A3B8)
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = stringResource(tab.labelRes),
-                                        fontSize = 10.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Clip,
-                                        color = if (selected) tab.activeColor else Color(0xFFCBD5E1)
-                                    )
-                                },
-                                colors = NavigationBarItemDefaults.colors(
-                                    indicatorColor = tab.activeColor.copy(alpha = 0.22f)
-                                ),
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
-                        }
+                    if (activePage == ActivePage.HOME) {
+                        TopHudBar(
+                            economy = economy,
+                            onCoinsClick = {
+                                viewModel.playSfx(SoundEvent.CLICK)
+                                showDailyCoinsDialog = true
+                            },
+                            onHeartsClick = {
+                                viewModel.playSfx(SoundEvent.CLICK)
+                                showHeartShopDialog = true
+                            },
+                            onCoffeeClick = {
+                                viewModel.playSfx(SoundEvent.CLICK)
+                                showCoffeeDialog = true
+                            },
+                            onXpClick = {
+                                viewModel.playSfx(SoundEvent.CLICK)
+                                onNavigate(ActivePage.PROFILE)
+                            }
+                        )
                     }
                 }
             },
             floatingActionButton = {
-                if (selectedTab == AppTab.GOALS && !showStatsDashboard) {
+                if (activePage == ActivePage.HOME) {
                     ExtendedFloatingActionButton(
                         onClick = {
                             viewModel.playSfx(SoundEvent.CLICK)
@@ -466,158 +413,136 @@ private fun MainGoalsShell(
                 }
             }
         ) { innerPadding ->
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
             ) {
-                if (useRail) {
-                    NavigationRail(
-                        modifier = Modifier.fillMaxHeight(),
-                        containerColor = Color(0xFF0F172A).copy(alpha = 0.92f)
-                    ) {
-                        AppTab.entries.forEach { tab ->
-                            val selected = selectedTab == tab
-                            NavigationRailItem(
-                                selected = selected && !showStatsDashboard,
-                                onClick = {
-                                    viewModel.playSfx(SoundEvent.CLICK)
-                                    showStatsDashboard = false
-                                    onSelectTab(tab)
-                                },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = stringResource(tab.labelRes),
-                                        tint = if (selected) tab.activeColor else Color(0xFF94A3B8)
-                                    )
-                                },
-                                label = { Text(stringResource(tab.labelRes), color = Color.White, fontSize = 11.sp) },
-                                modifier = Modifier.testTag(tab.testTag)
-                            )
+                val animDuration = (240 * preferences.speedPreset.durationScale).toInt().coerceAtLeast(1)
+                AnimatedContent(
+                    targetState = activePage,
+                    transitionSpec = {
+                        if (preferences.animationLevel == AnimationLevel.OFF) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            val forward = targetState.ordinal >= initialState.ordinal
+                            (slideInHorizontally(tween(animDuration)) { if (forward) it / 4 else -it / 4 } + fadeIn(tween(animDuration))) togetherWith
+                                (slideOutHorizontally(tween(animDuration)) { if (forward) -it / 4 else it / 4 } + fadeOut(tween(animDuration)))
                         }
-                    }
-                }
-
-                Box(modifier = Modifier.weight(1f)) {
-                    if (showStatsDashboard) {
-                        val currentGoals = (allGoalsState as? UiState.Success)?.data.orEmpty()
-                        StatsDashboardScreen(
-                            goals = currentGoals,
+                    },
+                    label = "page_transition"
+                ) { page ->
+                    when (page) {
+                        ActivePage.HOME -> GoalsScreen(
+                            allGoalsState = allGoalsState,
+                            filteredGoalsState = filteredGoalsState,
+                            filterState = filterState,
                             economy = economy,
-                            onBackClick = { showStatsDashboard = false }
+                            nickname = economy.nickname.ifBlank { userDisplayName },
+                            showMotivationalBanner = preferences.showMotivationalBanner,
+                            onSearchChange = viewModel::updateSearchQuery,
+                            onSelectCategory = viewModel::selectCategory,
+                            onSelectTag = viewModel::selectTag,
+                            onSelectStatus = viewModel::selectStatusFilter,
+                            onOpenAiCoach = { showAiCoachDialog = true },
+                            onOpenStatsDashboard = { onNavigate(ActivePage.STATS) },
+                            onSpeakSummary = { text -> ttsManager.speakMultiLine(text, preferences) },
+                            onCompleteTurboFocus = viewModel::completeTurboFocusRound,
+                            onAddGoalClick = {
+                                editingGoal = null
+                                viewModel.resetAiPlanState()
+                                showEditorDialog = true
+                            },
+                            onEditGoalClick = { goal ->
+                                editingGoal = goal
+                                viewModel.resetAiPlanState()
+                                showEditorDialog = true
+                            },
+                            onToggleGoalComplete = viewModel::toggleGoalCompletion,
+                            onToggleMilestone = viewModel::toggleMilestone,
+                            onAddInlineMilestone = viewModel::addMilestoneToGoal,
+                            onRemoveInlineMilestone = viewModel::removeMilestoneFromGoal,
+                            onDeleteGoal = viewModel::deleteGoal,
+                            isSignedIn = viewModel.isCloudSignedIn,
+                            onOpenTemplates = { onNavigate(ActivePage.TEMPLATES) },
+                            onOpenProfile = { onNavigate(ActivePage.PROFILE) },
+                            onOpenGuide = { onNavigate(ActivePage.GUIDE) },
+                            onOpenSettings = { onNavigate(ActivePage.SETTINGS) },
+                            onOpenAbout = { onNavigate(ActivePage.ABOUT) }
                         )
-                    } else {
-                    val animDuration = (240 * preferences.speedPreset.durationScale).toInt().coerceAtLeast(1)
-                    AnimatedContent(
-                        targetState = selectedTab,
-                        transitionSpec = {
-                            if (preferences.animationLevel == AnimationLevel.OFF) {
-                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                            } else {
-                                val forward = targetState.ordinal >= initialState.ordinal
-                                (slideInHorizontally(tween(animDuration)) { if (forward) it / 4 else -it / 4 } + fadeIn(tween(animDuration))) togetherWith
-                                    (slideOutHorizontally(tween(animDuration)) { if (forward) -it / 4 else it / 4 } + fadeOut(tween(animDuration)))
-                            }
-                        },
-                        label = "tab_slide"
-                    ) { tab ->
-                        when (tab) {
-                            AppTab.GOALS -> GoalsScreen(
-                                allGoalsState = allGoalsState,
-                                filteredGoalsState = filteredGoalsState,
-                                filterState = filterState,
-                                economy = economy,
-                                nickname = economy.nickname.ifBlank { userDisplayName },
-                                showMotivationalBanner = preferences.showMotivationalBanner,
-                                onSearchChange = viewModel::updateSearchQuery,
-                                onSelectCategory = viewModel::selectCategory,
-                                onSelectTag = viewModel::selectTag,
-                                onSelectStatus = viewModel::selectStatusFilter,
-                                onOpenAiCoach = { showAiCoachDialog = true },
-                                onOpenStatsDashboard = { showStatsDashboard = true },
-                                onSpeakSummary = { text -> ttsManager.speakMultiLine(text, preferences) },
-                                onCompleteTurboFocus = viewModel::completeTurboFocusRound,
-                                onAddGoalClick = {
-                                    editingGoal = null
-                                    viewModel.resetAiPlanState()
-                                    showEditorDialog = true
-                                },
-                                onEditGoalClick = { goal ->
-                                    editingGoal = goal
-                                    viewModel.resetAiPlanState()
-                                    showEditorDialog = true
-                                },
-                                onToggleGoalComplete = viewModel::toggleGoalCompletion,
-                                onToggleMilestone = viewModel::toggleMilestone,
-                                onAddInlineMilestone = viewModel::addMilestoneToGoal,
-                                onRemoveInlineMilestone = viewModel::removeMilestoneFromGoal,
-                                onDeleteGoal = viewModel::deleteGoal
-                            )
 
-                            AppTab.TEMPLATES -> TemplatesScreen(
-                                onAddTemplateToGoals = { tpl ->
-                                    viewModel.addGoalFromTemplate(tpl) {
-                                        onSelectTab(AppTab.GOALS)
-                                    }
+                        ActivePage.TEMPLATES -> TemplatesScreen(
+                            onAddTemplateToGoals = { tpl ->
+                                viewModel.addGoalFromTemplate(tpl) {
+                                    onNavigate(ActivePage.HOME)
                                 }
-                            )
+                            }
+                        )
 
-                            AppTab.PROFILE -> ProfileScreen(
-                                isSignedIn = viewModel.isCloudSignedIn,
-                                userDisplayName = userDisplayName,
-                                userEmail = userEmail,
-                                allGoalsState = allGoalsState,
+                        ActivePage.STATS -> {
+                            val currentGoals = (allGoalsState as? UiState.Success)?.data.orEmpty()
+                            StatsDashboardScreen(
+                                goals = currentGoals,
                                 economy = economy,
-                                onAuthSuccess = onAuthChanged,
-                                onSignOutClick = {
-                                    signOut(
-                                        credentialManager = credentialManager,
-                                        scope = scope,
-                                        onSignOutComplete = onAuthChanged
-                                    )
-                                },
-                                onOpenGoalsClick = { onSelectTab(AppTab.GOALS) },
-                                onOpenSettingsClick = { onSelectTab(AppTab.SETTINGS) },
-                                onSelectHero = { id -> scope.launch { settingsRepo.setSelectedHero(id) } },
-                                onSaveCustomAvatarPath = { path -> scope.launch { settingsRepo.setCustomAvatarPath(path) } },
-                                onSaveShamsiBirthday = { y, m, d -> scope.launch { settingsRepo.setShamsiBirthDate(y, m, d) } },
-                                onSaveLocalIdentity = { nick, contact, ok -> scope.launch { settingsRepo.setProfileIdentity(nick, contact, ok) } },
-                                onAnalyzeScorecardWithAi = viewModel::askAiSinglePrompt
-                            )
-
-                            AppTab.GUIDE -> GuideScreen(
-                                onSpeakText = { txt -> ttsManager.speakMultiLine(txt, preferences) },
-                                onAskGuideAi = viewModel::askAiSinglePrompt
-                            )
-
-                            AppTab.SETTINGS -> SettingsScreen(
-                                preferences = preferences,
-                                settingsRepository = settingsRepo,
-                                isSignedIn = viewModel.isCloudSignedIn,
-                                userDisplayName = userDisplayName,
-                                onOpenProfileClick = { onSelectTab(AppTab.PROFILE) },
-                                onTestTtsVoice = {
-                                    ttsManager.speakSmartWelcome(
-                                        nickname = economy.nickname.ifBlank { userDisplayName },
-                                        prefs = preferences
-                                    )
-                                },
-                                onShareAppClick = shareAppAction,
-                                onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
-                            )
-
-                            AppTab.ABOUT -> AboutScreen(
-                                onRedeemPromoCode = { code ->
-                                    val result = settingsRepo.redeemPromoCode(code)
-                                    if (result.first) viewModel.playSfx(SoundEvent.COIN)
-                                    result
-                                },
-                                onSummarizeChangelogWithAi = viewModel::askAiSinglePrompt,
-                                onShareAppClick = shareAppAction
+                                onBackClick = { onNavigate(ActivePage.HOME) }
                             )
                         }
-                    }
+
+                        ActivePage.PROFILE -> ProfileScreen(
+                            isSignedIn = viewModel.isCloudSignedIn,
+                            userDisplayName = userDisplayName,
+                            userEmail = userEmail,
+                            allGoalsState = allGoalsState,
+                            economy = economy,
+                            onAuthSuccess = onAuthChanged,
+                            onSignOutClick = {
+                                signOut(
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onSignOutComplete = onAuthChanged
+                                )
+                            },
+                            onOpenGoalsClick = { onNavigate(ActivePage.HOME) },
+                            onOpenSettingsClick = { onNavigate(ActivePage.SETTINGS) },
+                            onSelectHero = { id -> scope.launch { settingsRepo.setSelectedHero(id) } },
+                            onSaveCustomAvatarPath = { path -> scope.launch { settingsRepo.setCustomAvatarPath(path) } },
+                            onSaveShamsiBirthday = { y, m, d -> scope.launch { settingsRepo.setShamsiBirthDate(y, m, d) } },
+                            onSaveLocalIdentity = { nick, contact, ok -> scope.launch { settingsRepo.setProfileIdentity(nick, contact, ok) } },
+                            onAnalyzeScorecardWithAi = viewModel::askAiSinglePrompt
+                        )
+
+                        ActivePage.GUIDE -> GuideScreen(
+                            onSpeakText = { txt -> ttsManager.speakMultiLine(txt, preferences) },
+                            onAskGuideAi = viewModel::askAiSinglePrompt
+                        )
+
+                        ActivePage.SETTINGS -> SettingsScreen(
+                            preferences = preferences,
+                            settingsRepository = settingsRepo,
+                            isSignedIn = viewModel.isCloudSignedIn,
+                            userDisplayName = userDisplayName,
+                            onOpenProfileClick = { onNavigate(ActivePage.PROFILE) },
+                            onOpenGuideClick = { onNavigate(ActivePage.GUIDE) },
+                            onOpenAboutClick = { onNavigate(ActivePage.ABOUT) },
+                            onTestTtsVoice = {
+                                ttsManager.speakSmartWelcome(
+                                    nickname = economy.nickname.ifBlank { userDisplayName },
+                                    prefs = preferences
+                                )
+                            },
+                            onShareAppClick = shareAppAction,
+                            onNotify = { msg -> scope.launch { snackbarHostState.showSnackbar(msg) } }
+                        )
+
+                        ActivePage.ABOUT -> AboutScreen(
+                            onRedeemPromoCode = { code ->
+                                val result = settingsRepo.redeemPromoCode(code)
+                                if (result.first) viewModel.playSfx(SoundEvent.COIN)
+                                result
+                            },
+                            onSummarizeChangelogWithAi = viewModel::askAiSinglePrompt,
+                            onShareAppClick = shareAppAction
+                        )
                     }
                 }
             }

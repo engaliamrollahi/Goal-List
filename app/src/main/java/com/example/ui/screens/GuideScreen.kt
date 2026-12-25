@@ -14,17 +14,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -48,16 +50,17 @@ import com.example.R
 import com.example.ui.components.Beveled3DCard
 import kotlinx.coroutines.launch
 
-private enum class GuideTab(val label: String) {
-    METHOD("روش کار و SMART"),
-    ECONOMY("سکه، قهوه و سطح"),
-    MODES("توربو و ۷ سبک"),
-    TOOLS("مبدل‌ها و هوش مصنوعی")
-}
-
 private data class GuideItem(
     val title: String,
     val body: String
+)
+
+private data class GuideSectionGroup(
+    val key: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val items: List<GuideItem>
 )
 
 @Composable
@@ -67,35 +70,61 @@ fun GuideScreen(
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
-    var activeTab by remember { mutableStateOf(GuideTab.METHOD) }
+    var expandedKey by remember { mutableStateOf("method") }
     var question by remember { mutableStateOf("") }
     var aiAnswer by remember { mutableStateOf("") }
     var askingAi by remember { mutableStateOf(false) }
 
-    val items = remember(activeTab) {
-        when (activeTab) {
-            GuideTab.METHOD -> listOf(
-                GuideItem("۱. شروع سریع بدون نیاز به ورود", "به محض باز شدن برنامه می‌توانید اهداف خود را روی حافظه دستگاه (Room) ثبت کنید و در صورت تمایل بعداً از تب پروفایل به گوگل وصل شوید."),
-                GuideItem("۲. دسته‌بندی با برچسب و کد رنگ اختصاصی", "اهداف را در دسته‌های شخصی، حرفه‌ای/شغلی، سلامتی، مالی، یادگیری و خلاقیت دسته‌بندی کنید، رنگ دلخواه انتخاب کنید و برچسب‌هایی مثل #روزانه یا #پروژه بزنید."),
-                GuideItem("۳. خرد کردن هدف به زیرمراحل و چک‌باکس", "روی هر کارت هدف بزنید تا لیست زیرمراحل باز شود؛ با چک‌باکس هر گام پیشرفت خودکار محاسبه می‌شود و همان‌جا می‌توانید زیرمرحله جدید اضافه یا حذف کنید.")
+    val sections = remember {
+        listOf(
+            GuideSectionGroup(
+                key = "method",
+                title = "روش کار، دسته‌بندی و SMART",
+                subtitle = "شروع آفلاین، ساختار منوی اصلی یکپارچه و چک‌لیست زیرمراحل",
+                icon = Icons.Rounded.Flag,
+                items = listOf(
+                    GuideItem("۱. منوی اصلی یکپارچه بدون نوار تب پایین", "در نسخه ۳ تمام بخش‌ها (الگوها، آمار، پروفایل، راهنما، تنظیمات و درباره) مستقیماً در منوی اصلی صفحه خانه قرار دارند تا محیط برنامه خلوت و مرتب باشد."),
+                    GuideItem("۲. شروع سریع بدون نیاز به ورود", "به محض باز شدن برنامه می‌توانید اهداف خود را روی حافظه دستگاه (Room) ثبت کنید و در صورت تمایل بعداً از بخش پروفایل به گوگل وصل شوید."),
+                    GuideItem("۳. خرد کردن هدف به زیرمراحل و کدگذاری رنگی", "روی هر کارت هدف بزنید تا زیرمراحل باز شود؛ با چک‌باکس هر گام پیشرفت خودکار محاسبه می‌شود و با برچسب‌های سفارشی (#روزانه، #پروژه) و رنگ اختصاصی مرتب می‌ماند.")
+                )
+            ),
+            GuideSectionGroup(
+                key = "economy",
+                title = "سکه، قهوه، استریک و سطح (XP)",
+                subtitle = "داشبورد نمودارها، بسته‌های روزانه و انگیزش مداوم",
+                icon = Icons.Rounded.Savings,
+                items = listOf(
+                    GuideItem("۱. داشبورد آمار، نمودارها و استریک", "از منوی اصلی یا آیکون نمودار بالای صفحه، دایره نرخ تکمیل، نمودار روند ۷ و ۱۴ روزه، نقشه حرارتی فعالیت و نمودار تفکیکی دسته‌ها را ببینید."),
+                    GuideItem("۲. بسته‌های روزانه و فروشگاه قلب/قهوه", "با لمس + کنار سکه، ۳ بسته روزانه (برنز +۱۵، نقره +۵۰، طلا +۱۰۰) تا نیمه‌شب قابل دریافت هستند. با سکه می‌توانید قلب یا نوشابه انرژی‌زا (+۱۵ با نوار نارنجی) بخرید."),
+                    GuideItem("۳. استریک روزانه و لول‌آپ", "تکمیل هر هدف یا زیرمرحله استریک روزانه شما را افزایش می‌دهد و با هر ۲۰۰ XP به سطح بالاتر می‌روید.")
+                )
+            ),
+            GuideSectionGroup(
+                key = "modes",
+                title = "توربو ۶۰ ثانیه‌ای، فیلترها و زبان",
+                subtitle = "تمرکز سریع، قرعه هوشمند و پشتیبانی ۳ زبانه",
+                icon = Icons.Rounded.Bolt,
+                items = listOf(
+                    GuideItem("۱. حالت تمرکز توربو ۶۰ ثانیه‌ای", "دکمه «توربو» در صفحه اصلی یک تایمر یک‌دقیقه‌ای بدون حواس‌پرتی اجرا می‌کند و پس از پایان، +۲۰ سکه و +۴۰ XP هدیه می‌دهد."),
+                    GuideItem("۲. فیلتر برچسب‌ها و دکمه قرعه هوشمند", "علاوه بر دسته‌بندی‌ها، از نوار برچسب‌ها برای فیلتر فوری استفاده کنید یا با دکمه «قرعه» یک هدف تصادفی برای شروع سریع انتخاب کنید."),
+                    GuideItem("۳. پشتیبانی ۳ زبانه و لحن", "در بخش تنظیمات ← «زبان، لحن و قوانین نمایش لیست» می‌توانید رابط را بین فارسی رسمی، خودمونی و انگلیسی تغییر دهید.")
+                )
+            ),
+            GuideSectionGroup(
+                key = "tools",
+                title = "الگوها، مبدل‌ها، هوش مصنوعی و TTS",
+                subtitle = "ابزارهای آماده، Gemini + ChatGPT و گوینده صوتی داخلی",
+                icon = Icons.Rounded.AutoFixHigh,
+                items = listOf(
+                    GuideItem("۱. بانک الگوها و مبدل‌های هوشمند", "از منوی اصلی وارد بخش «الگوها و مبدل‌ها» شوید تا ده‌ها الگوی هدف آماده و مبدل فینگلیش، اصلاح کیبورد و متن وارانه را یکجا داشته باشید."),
+                    GuideItem("۲. استودیو هوش مصنوعی دوگانه (Gemini + ChatGPT)", "پیشنهاد خودکار زیرمراحل، تحلیل کارنامه، مربی گفتگو و خلاصه‌ساز تغییرات نسخه با ۷ لحن گفتگو در تنظیمات قابل شخصی‌سازی هستند."),
+                    GuideItem("۳. گوینده صوتی داخلی (TTS)", "می‌توانید خلاصه اهداف و راهنما را با صدای خانم یا آقا، سرعت قابل تنظیم و لهجه دلخواه به صورت صوتی بشنوید.")
+                )
             )
-            GuideTab.ECONOMY -> listOf(
-                GuideItem("۱. داشبورد آمار، نمودارها و استریک", "با دکمه «نمودارها» یا آیکون نمودار بالای صفحه، دایره نرخ تکمیل، نمودار روند ۷/۱۴ روزه، نقشه حرارتی فعالیت و نمودار تفکیکی دسته‌ها را ببینید."),
-                GuideItem("۲. بسته‌های روزانه و فروشگاه قلب/قهوه", "با لمس + کنار سکه، ۳ بسته روزانه (برنز +۱۵، نقره +۵۰، طلا +۱۰۰) تا نیمه‌شب قابل دریافت هستند. با سکه می‌توانید قلب یا نوشابه انرژی‌زا (+۱۵ با نوار نارنجی) بخرید."),
-                GuideItem("۳. استریک روزانه و لول‌آپ", "تکمیل هر هدف یا زیرمرحله استریک روزانه شما را افزایش می‌دهد و با هر ۲۰۰ XP به سطح بالاتر می‌روید.")
-            )
-            GuideTab.MODES -> listOf(
-                GuideItem("۱. حالت تمرکز توربو ۶۰ ثانیه‌ای", "دکمه «توربو» در صفحه اصلی یک تایمر یک‌دقیقه‌ای بدون حواس‌پرتی اجرا می‌کند و پس از پایان، +۲۰ سکه و +۴۰ XP هدیه می‌دهد."),
-                GuideItem("۲. فیلتر برچسب‌ها و دکمه قرعه هوشمند", "علاوه بر دسته‌بندی‌ها، از نوار برچسب‌ها (#روزانه، #پروژه و...) برای فیلتر فوری استفاده کنید یا با دکمه «قرعه» یک هدف تصادفی انتخاب کنید."),
-                GuideItem("۳. پشتیبانی ۳ زبانه، شخصی‌سازی و نسخه‌های عددی", "در تنظیمات می‌توانید رابط را بین فارسی رسمی، خودمونی و انگلیسی تغییر دهید، نوار رنگ/استریک را مدیریت کنید و وضعیت نسخه ۲ برنامه را ببینید.")
-            )
-            GuideTab.TOOLS -> listOf(
-                GuideItem("۱. بانک الگوها و مبدل‌های هوشمند", "در تب «الگوها» ده‌ها الگوی هدف آماده به فارسی، انگلیسی و فینگلیش به همراه مبدل فینگلیش، اصلاح کیبورد و متن وارانه قرار دارد."),
-                GuideItem("۲. استودیو هوش مصنوعی دوگانه (Gemini + ChatGPT)", "پیشنهاد خودکار زیرمراحل، تحلیل کارنامه، مربی گفتگو و خلاصه‌ساز تغییرات نسخه با ۷ لحن گفتگو در تنظیمات قابل شخصی‌سازی هستند."),
-                GuideItem("۳. گوینده صوتی داخلی (TTS)", "می‌توانید خلاصه اهداف و راهنما را با صدای خانم یا آقا، سرعت قابل تنظیم و لهجه دلخواه به صورت صوتی بشنوید.")
-            )
-        }
+        )
     }
+
+    val activeItems = sections.firstOrNull { it.key == expandedKey }?.items ?: sections.first().items
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
@@ -120,31 +149,39 @@ fun GuideScreen(
                                 Text("${stringResource(R.string.guide_subtitle)} • ${stringResource(R.string.version_label)}", style = MaterialTheme.typography.bodySmall, color = palette.secondaryContentColor)
                             }
                         }
-                        IconButton(onClick = { onSpeakText(items.joinToString("\n") { "${it.title}: ${it.body}" }) }) {
+                        IconButton(onClick = { onSpeakText(activeItems.joinToString("\n") { "${it.title}: ${it.body}" }) }) {
                             Icon(Icons.Rounded.VolumeUp, contentDescription = "خواندن صوتی راهنما", tint = palette.accentColor)
                         }
                     }
                 }
             }
 
-            item(key = "guide_tabs") {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(GuideTab.entries, key = { it.name }) { tab ->
-                        FilterChip(
-                            selected = activeTab == tab,
-                            onClick = { activeTab = tab },
-                            label = { Text(tab.label) },
-                            modifier = Modifier.testTag("guide_tab_${tab.name.lowercase()}")
-                        )
+            sections.forEach { section ->
+                item(key = "guide_section_${section.key}") {
+                    AccordionSettingsCard(
+                        title = section.title,
+                        subtitle = section.subtitle,
+                        icon = section.icon,
+                        expanded = expandedKey == section.key,
+                        onToggle = { expandedKey = if (expandedKey == section.key) "" else section.key },
+                        testTag = "guide_section_${section.key}"
+                    ) { palette ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            section.items.forEach { item ->
+                                Surface(
+                                    color = Color.Black.copy(alpha = 0.22f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(11.dp)) {
+                                        Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.accentColor)
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(item.body, style = MaterialTheme.typography.bodySmall, color = palette.contentColor)
+                                    }
+                                }
+                            }
+                        }
                     }
-                }
-            }
-
-            items(items, key = { it.title }) { item ->
-                Beveled3DCard(contentPadding = PaddingValues(15.dp)) { palette ->
-                    Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.accentColor)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(item.body, style = MaterialTheme.typography.bodyMedium, color = palette.contentColor)
                 }
             }
 

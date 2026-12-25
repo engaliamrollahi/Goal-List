@@ -96,6 +96,7 @@ import com.example.ui.GoalsFilterState
 import com.example.ui.UiState
 import com.example.ui.components.Beveled3DCard
 import com.example.ui.components.Beveled3DPillButton
+import com.example.ui.components.HomeMenuHub
 import com.example.ui.theme.LocalAppPreferences
 import com.example.ui.theme.PriorityHighBg
 import com.example.ui.theme.PriorityHighRed
@@ -129,6 +130,12 @@ fun GoalsScreen(
     onAddInlineMilestone: (Goal, String) -> Unit,
     onRemoveInlineMilestone: (Goal, String) -> Unit,
     onDeleteGoal: (Goal) -> Unit,
+    isSignedIn: Boolean = false,
+    onOpenTemplates: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val prefs = LocalAppPreferences.current
@@ -335,6 +342,19 @@ fun GoalsScreen(
                         }
                     }
                 }
+            }
+
+            item(key = "home_menu_hub") {
+                HomeMenuHub(
+                    isSignedIn = isSignedIn,
+                    goalCount = totalCount,
+                    onOpenTemplates = onOpenTemplates,
+                    onOpenStats = onOpenStatsDashboard,
+                    onOpenProfile = onOpenProfile,
+                    onOpenGuide = onOpenGuide,
+                    onOpenSettings = onOpenSettings,
+                    onOpenAbout = onOpenAbout
+                )
             }
 
             if (turboRunning || focusTargetTitle.isNotBlank()) {
@@ -653,9 +673,7 @@ private fun GoalsHeroSummaryCard(
                             )
                             IconButton(
                                 onClick = { onSpeakSummary("$heroTitle. $summaryText") },
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .testTag("hero_tts_button")
+                                modifier = Modifier.testTag("hero_tts_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.VolumeUp,
@@ -1093,8 +1111,7 @@ private fun GoalItemCard(
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(
-                                onClick = { onRemoveInlineMilestone(step) },
-                                modifier = Modifier.size(34.dp)
+                                onClick = { onRemoveInlineMilestone(step) }
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
